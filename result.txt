@@ -1,0 +1,29 @@
+visionUA=com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; GB)
+==== https://www.youtube.com/watch?v=dQw4w9WgXcQ
+title=Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) audio=5 video=0 hls=https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1797210066/ei/cusea-mVH622kucPmeDT6Ag/ip/172.206.91.214/id/750c38c3d5a05dc4/source/youtube/requiressl/yes/xpc/EgVo2aDSNQ%3D%3D/playback_host/rr1---sn-p5qs7nd7.googlevideo.com/met/1797188466%2C/mh/7c/mm/18%2C26/mn/sn-p5qs7nd7%2Csn-5ualdnsr/ms/aub%2Conr/mv/u/mvi/1/pl/16/rms/aub%2Caub/hfr/1/demuxed/1/tts_caps/1/maudio/1/pcm2/no/bui/AZFAFb8yE1865407nGYM5xC41OmG8dppt11amqhPapzvTp3W2JcdhFgzs0VF-8Ck-pe02FNU_QntQzta/spc/nfZ8Zp4NDSt0O9bK4oBHgh8aX3tAO3pxI61bDRpNOpn28TuSqgODu4p2G_wT3hJ4KdszVvETsg/vprv/1/go/1/rqh/5/epbp/1/mt/1797187938/fvip/2/nvgoi/1/short_key/1/ncsapi/1/keepalive/yes/fexp/51565115%2C52227522/dover/13/itag/0/playlist_type/DVR/sparams/expire%2Cei%2Cip%2Cid%2Csource%2Crequiressl%2Cxpc%2Chfr%2Cdemuxed%2Ctts_caps%2Cmaudio%2Cpcm2%2Cbui%2Cspc%2Cvprv%2Cgo%2Crqh%2Citag%2Cplaylist_type/sig/AE0s2JYwRQIge7ruBospCYWY7NWSzI_40nct3pkewNbgHVTflKpRxkoCIQDjkH9TcVWHOdgTtVCgddVsYpe5-qXMI-VJIYLwq5yZIQ%3D%3D/lsparams/playback_host%2Cmet%2Cmh%2Cmm%2Cmn%2Cms%2Cmv%2Cmvi%2Cpl%2Crms/lsig/APaTxxMwRQIhAPjLUzPcdnLY1f-JzIB9rWrapqh82pVbRMC4HxcDkblQAiAbxuUbccvHHod4kNqF9rYGtQLHiMhR7lS6oOeBPehCfA%3D%3D/file/index.m3u8? dash=
+  audio itag=139 fmt=M4A br=48 dm=PROGRESSIVE_HTTP isUrl=true track=null
+  audio itag=140 fmt=M4A br=128 dm=PROGRESSIVE_HTTP isUrl=true track=null
+  audio itag=249 fmt=WEBMA_OPUS br=50 dm=PROGRESSIVE_HTTP isUrl=true track=null
+  audio itag=250 fmt=WEBMA_OPUS br=70 dm=PROGRESSIVE_HTTP isUrl=true track=null
+  audio itag=251 fmt=WEBMA_OPUS br=160 dm=PROGRESSIVE_HTTP isUrl=true track=null
+host=rr1---sn-p5qs7nd7.googlevideo.com path=/videoplayback c=VISIONOS params=[expire, ei, ip, id, itag, source, requiressl, xpc, met, mh, mm, mn, ms, mv, mvi, pl, rms, pcm2, bui, spc, vprv, svpuc, mime, rqh, gir, clen, dur, lmt, mt, fvip, epbp, keepalive, fexp, c, txp, sparams, sig, lsparams, lsig, cpn]
+GET desktop -> 200 type=audio/mp4 len=1300631 first=[0, 0, 0, 24, 102, 116, 121, 112]
+GET vision -> 200 type=audio/mp4 len=1300631 first=[0, 0, 0, 24, 102, 116, 121, 112]
+GET vision Range0- -> 206 type=audio/mp4 len=1300631 first=[0, 0, 0, 24, 102, 116, 121, 112]
+POST desktop -> 200 type=audio/mp4 len=1300631 first=[0, 0, 0, 24, 102, 116, 121, 112]
+POST vision -> 200 type=audio/mp4 len=1300631 first=[0, 0, 0, 24, 102, 116, 121, 112]
+POST vision rn -> 200 type=audio/mp4 len=1300631 first=[0, 0, 0, 24, 102, 116, 121, 112]
+POST vision rn Range0- -> 206 type=audio/mp4 len=1300631 first=[0, 0, 0, 24, 102, 116, 121, 112]
+POST vision rn range=0-99999 -> 200 type=audio/mp4 len=100000 first=[0, 0, 0, 24, 102, 116, 121, 112]
+GET vision rn range=0-99999 -> 200 type=audio/mp4 len=100000 first=[0, 0, 0, 24, 102, 116, 121, 112]
+POST desktop rn range=0-99999 -> 200 type=audio/mp4 len=100000 first=[0, 0, 0, 24, 102, 116, 121, 112]
+==== https://music.youtube.com/watch?v=kXYiU_JCYtU
+EXTRACT FAIL org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException: YouTube probably temporarily blocked anonymous watch access with this IP , got error LOGIN_REQUIRED: "Sign in to confirm that you're not a bot"
+org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException: YouTube probably temporarily blocked anonymous watch access with this IP , got error LOGIN_REQUIRED: "Sign in to confirm that you're not a bot"
+	at org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.checkPlayabilityStatus(YoutubeStreamExtractor.java:895)
+	at org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.fetchVisionOsClient(YoutubeStreamExtractor.java:938)
+	at org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.onFetchPage(YoutubeStreamExtractor.java:834)
+	at org.schabi.newpipe.extractor.Extractor.fetchPage(Extractor.java:65)
+	at org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(StreamInfo.java:95)
+	at org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(StreamInfo.java:89)
+	at Probe.main(Probe.java:49)
