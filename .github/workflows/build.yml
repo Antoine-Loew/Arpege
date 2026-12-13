@@ -37,7 +37,18 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Compiler l'APK
-        run: gradle assembleDebug --stacktrace -PnpeVersion=${{ steps.npe.outputs.tag }} -PversionCode=${{ github.run_number }}
+        run: gradle assembleDebug -PnpeVersion=${{ steps.npe.outputs.tag }} -PversionCode=${{ github.run_number }} 2>&1 | tee build.log
+
+      - name: Publier le log d'erreur (branche ci-log)
+        if: failure()
+        run: |
+          grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -300 > errors.txt || true
+          tail -150 build.log >> errors.txt
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          git checkout --orphan ci-log
+          git rm -rfq --cached . ; git add errors.txt
+          git commit -qm "build log ${{ github.run_number }}"
+          git push -f origin ci-log
 
       - name: Renommer
         run: cp app/build/outputs/apk/debug/app-debug.apk BgTube.apk

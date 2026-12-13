@@ -1,9 +1,9 @@
 package fr.bgtube
 
 import android.net.Uri
+import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.MimeTypes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.ServiceList
@@ -14,63 +14,57 @@ import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-
-data class Track(
-    val url: String,
-    val title: String,
-    val artist: String,
-    val durationSec: Long,
-    val thumb: String?,
-)
 
 object Yt {
     private const val CACHE_MS = 4L * 60 * 60 * 1000 // les liens de flux YouTube expirent après ~6 h
-    private val cache = ConcurrentHashMap<String, Pair<Long, MediaItem>>()
 
+    private class Entry(val time: Long, val stream: String, val track: Track, val related: List<Track>)
+
+    private val cache = ConcurrentHashMap<String, Entry>()
     private val urlRegex = Regex("""https?://\S+""")
+    private val idRegex = Regex("""(?:v=|youtu\.be/|shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})""")
 
     /** Extrait un lien YouTube d'un texte (recherche collée ou texte partagé). */
     fun findLink(text: String): String? =
         urlRegex.findAll(text).map { it.value }
             .firstOrNull { "youtube.com/" in it || "youtu.be/" in it }
 
+    /** Identifiant unique d'un titre : youtube.com et music.youtube.com donnent la même clé. */
+    fun key(url: String): String =
+        idRegex.find(url)?.groupValues?.get(1)?.let { "https://www.youtube.com/watch?v=$it" } ?: url
+
+    private fun cleanArtist(a: String?) = (a ?: "").removeSuffix(" - Topic").trim()
+
+    private fun StreamInfoItem.toTrack() = Track(
+        url = key(url),
+        title = name,
+        artist = cleanArtist(uploaderName),
+        durationSec = duration,
+        thumb = thumbnails.maxByOrNull { it.height }?.url,
+    )
+
     suspend fun search(query: String, music: Boolean): List<Track> = withContext(Dispatchers.IO) {
         val service = ServiceList.YouTube
         val filter = if (music) "music_songs" else "videos"
         val handler = service.searchQHFactory.fromQuery(query, listOf(filter), "")
-        val info = SearchInfo.getInfo(service, handler)
-        info.relatedItems
+        SearchInfo.getInfo(service, handler).relatedItems
             .filterIsInstance<StreamInfoItem>()
-            .map { item ->
-                Track(
-                    url = item.url,
-                    title = item.name,
-                    artist = item.uploaderName ?: "",
-                    durationSec = item.duration,
-                    thumb = item.thumbnails.maxByOrNull { it.height }?.url,
-                )
-            }
+            .map { it.toTrack() }
             .distinctBy { it.url }
-    }
-
-    fun invalidate(url: String) {
-        cache.remove(normalize(url))
     }
 
     suspend fun suggest(query: String): List<String> = withContext(Dispatchers.IO) {
         ServiceList.YouTube.suggestionExtractor.suggestionList(query)
     }
 
-    /** Transforme un lien YouTube / YouTube Music en élément lisible par le lecteur (flux audio seul). */
-    suspend fun resolve(url: String): MediaItem = withContext(Dispatchers.IO) {
-        val key = normalize(url)
-        cache[key]?.let { (t, item) ->
-            if (System.currentTimeMillis() - t < CACHE_MS) return@withContext item
-        }
+    /** Bloquant (réseau) : jamais sur le thread principal. */
+    private fun load(url: String): Entry {
+        val k = key(url)
+        cache[k]?.let { if (System.currentTimeMillis() - it.time < CACHE_MS) return it }
 
-        val info = StreamInfo.getInfo(ServiceList.YouTube, key)
-
+        val info = StreamInfo.getInfo(ServiceList.YouTube, k)
         val audio = info.audioStreams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
             .sortedWith(
@@ -79,34 +73,57 @@ object Yt {
                 }.thenByDescending { it.averageBitrate }
             )
             .firstOrNull()
+            ?: throw IOException("Aucun flux audio pour cette vidéo")
 
-        var mime: String? = null
-        val streamUrl = audio?.content
-            ?: info.hlsUrl?.takeIf { it.isNotEmpty() }?.also { mime = MimeTypes.APPLICATION_M3U8 }
-            ?: info.videoStreams.firstOrNull { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }?.content
-            ?: throw IllegalStateException("Aucun flux audio trouvé pour cette vidéo")
-
-        val thumb = info.thumbnails.maxByOrNull { it.height }?.url
-        val item = MediaItem.Builder()
-            .setMediaId(key)
-            .setUri(streamUrl)
-            .apply { mime?.let { setMimeType(it) } }
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(info.name)
-                    .setArtist(info.uploaderName)
-                    .setArtworkUri(thumb?.let(Uri::parse))
-                    .build()
-            )
-            .build()
-
-        cache[key] = System.currentTimeMillis() to item
-        item
+        val entry = Entry(
+            time = System.currentTimeMillis(),
+            stream = audio.content,
+            track = Track(k, info.name, cleanArtist(info.uploaderName), info.duration,
+                info.thumbnails.maxByOrNull { it.height }?.url),
+            related = info.relatedItems.filterIsInstance<StreamInfoItem>()
+                .map { it.toTrack() }
+                .filter { it.url != k },
+        )
+        cache[k] = entry
+        return entry
     }
 
-    private fun normalize(url: String) =
-        url.replace("music.youtube.com", "www.youtube.com").replace("m.youtube.com", "www.youtube.com")
+    fun streamUrlBlocking(url: String): String = load(url).stream
+
+    suspend fun track(url: String): Track = withContext(Dispatchers.IO) { load(url).track }
+
+    /** Titres similaires proposés par YouTube pour ce morceau. */
+    suspend fun related(url: String): List<Track> = withContext(Dispatchers.IO) { load(url).related }
+
+    fun invalidate(url: String) {
+        cache.remove(key(url))
+    }
+
+    /**
+     * Élément de lecture « paresseux » : le vrai lien audio n'est récupéré qu'au moment de jouer
+     * (cf. PlaybackService). Les playlists démarrent donc tout de suite et les liens n'expirent jamais.
+     */
+    fun mediaItem(t: Track): MediaItem = MediaItem.Builder()
+        .setMediaId(t.url)
+        .setUri(Uri.parse("bgtube://play?u=" + Uri.encode(t.url)))
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(t.title)
+                .setArtist(t.artist)
+                .setArtworkUri(t.thumb?.let(Uri::parse))
+                .setExtras(Bundle().apply { putLong("dur", t.durationSec) })
+                .build()
+        )
+        .build()
 }
+
+fun MediaItem.toTrack(): Track = Track(
+    url = mediaId,
+    title = mediaMetadata.title?.toString() ?: "",
+    artist = mediaMetadata.artist?.toString() ?: "",
+    durationSec = mediaMetadata.extras?.getLong("dur") ?: 0L,
+    thumb = mediaMetadata.artworkUri?.toString(),
+)
 
 /**
  * Adapte les requêtes vers les serveurs vidéo de YouTube (/videoplayback) comme le fait NewPipe :

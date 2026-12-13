@@ -1,0 +1,869 @@
+package fr.bgtube
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+
+const val HISTORY = "__history"
+
+enum class Screen(val label: String, val icon: ImageVector) {
+    HOME("Accueil", Icons.Filled.Home),
+    SEARCH("Recherche", Icons.Filled.Search),
+    LIBRARY("Bibliothèque", Icons.AutoMirrored.Filled.List),
+}
+
+class UiState {
+    var screen by mutableStateOf(Screen.HOME)
+    var query by mutableStateOf("")
+    var music by mutableStateOf(true)
+    var results by mutableStateOf<List<Track>>(emptyList())
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+    var loading by mutableStateOf(false)
+
+    var recos by mutableStateOf<List<Track>>(emptyList())
+    var recosLoading by mutableStateOf(false)
+    var recosLoaded = false
+
+    var openPlaylist by mutableStateOf<String?>(null)
+    var pickFor by mutableStateOf<Track?>(null)
+    var notifOff by mutableStateOf(false)
+
+    var player by mutableStateOf<Player?>(null)
+    var current by mutableStateOf<Track?>(null)
+    var playing by mutableStateOf(false)
+    var buffering by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+}
+
+class Actions(
+    val play: (List<Track>, Int) -> Unit,
+    val shuffle: (List<Track>) -> Unit,
+    val playNext: (Track) -> Unit,
+    val enqueue: (Track) -> Unit,
+    val search: () -> Unit,
+    val queryChange: (String) -> Unit,
+    val refreshRecos: () -> Unit,
+    val ensureRecos: () -> Unit,
+    val openNotifSettings: () -> Unit,
+)
+
+// ============================================================================
+// Structure
+// ============================================================================
+
+@Composable
+fun AppRoot(ui: UiState, a: Actions) {
+    BackHandler(enabled = ui.openPlaylist != null) { ui.openPlaylist = null }
+    BackHandler(enabled = ui.openPlaylist == null && ui.screen != Screen.HOME) { ui.screen = Screen.HOME }
+
+    Scaffold(
+        topBar = { SearchHeader(ui, a) },
+        bottomBar = {
+            Column {
+                if (ui.current != null) MiniPlayer(ui)
+                NavigationBar {
+                    Screen.entries.forEach { s ->
+                        NavigationBarItem(
+                            selected = ui.screen == s,
+                            onClick = {
+                                if (ui.screen == s && s == Screen.LIBRARY) ui.openPlaylist = null
+                                ui.screen = s
+                            },
+                            icon = { Icon(s.icon, null) },
+                            label = { Text(s.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { pad ->
+        Box(
+            Modifier
+                .padding(pad)
+                .fillMaxSize()
+        ) {
+            when (ui.screen) {
+                Screen.HOME -> HomeScreen(ui, a)
+                Screen.SEARCH -> SearchScreen(ui, a)
+                Screen.LIBRARY -> LibraryScreen(ui, a)
+            }
+            if (ui.suggestions.isNotEmpty()) Suggestions(ui, a)
+            if (ui.loading) {
+                LinearProgressIndicator(
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                )
+            }
+        }
+    }
+
+    ui.pickFor?.let { t -> PlaylistPicker(t) { ui.pickFor = null } }
+}
+
+@Composable
+fun SearchHeader(ui: UiState, a: Actions) {
+    val focus = LocalFocusManager.current
+    val doSearch = { focus.clearFocus(); a.search() }
+    Column(
+        Modifier
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        OutlinedTextField(
+            value = ui.query,
+            onValueChange = a.queryChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Titre, artiste ou lien YouTube") },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { doSearch() }),
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                if (ui.query.isNotEmpty()) {
+                    IconButton(onClick = { a.queryChange("") }) { Icon(Icons.Filled.Clear, "Effacer") }
+                }
+            },
+        )
+        if (ui.screen == Screen.SEARCH) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = ui.music,
+                    onClick = { ui.music = true; if (ui.query.isNotBlank()) doSearch() },
+                    label = { Text("YouTube Music") },
+                )
+                FilterChip(
+                    selected = !ui.music,
+                    onClick = { ui.music = false; if (ui.query.isNotBlank()) doSearch() },
+                    label = { Text("YouTube") },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun Suggestions(ui: UiState, a: Actions) {
+    val focus = LocalFocusManager.current
+    Surface(
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 420.dp),
+    ) {
+        LazyColumn {
+            items(ui.suggestions) { s ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            a.queryChange(s)
+                            focus.clearFocus()
+                            a.search()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(14.dp))
+                    Text(s, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Accueil : récents, recos perso, plus écoutés
+// ============================================================================
+
+@Composable
+fun HomeScreen(ui: UiState, a: Actions) {
+    LaunchedEffect(Unit) { a.ensureRecos() }
+
+    val stats = Library.stats
+    val recent = remember(stats) { stats.values.sortedByDescending { it.lastPlayed }.take(15) }
+    val top = remember(stats) { stats.values.filter { it.count >= 2 }.sortedByDescending { it.count }.take(10) }
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (ui.notifOff) {
+            item {
+                Card(
+                    Modifier
+                        .padding(12.dp)
+                        .fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("Notifications désactivées", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Active-les pour avoir le lecteur dans la barre du haut et sur l'écran verrouillé.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = a.openNotifSettings) { Text("Activer") }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Lecture auto")
+                    Text(
+                        "Enchaîne sur des sons similaires quand la file est finie",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = Library.autoplay, onCheckedChange = { Library.updateAutoplay(it) })
+            }
+        }
+
+        if (recent.isNotEmpty()) {
+            item { SectionTitle("Écoutés récemment") }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    itemsIndexed(recent, key = { _, s -> s.track.url }) { i, s ->
+                        TrackCard(s.track) { a.play(recent.map { it.track }, i) }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Pour toi", Modifier.weight(1f))
+                if (ui.recos.isNotEmpty()) TextButton(onClick = { a.play(ui.recos, 0) }) { Text("Tout lire") }
+                IconButton(onClick = a.refreshRecos) { Icon(Icons.Filled.Refresh, "Rafraîchir") }
+            }
+        }
+        if (ui.recosLoading) {
+            item {
+                LinearProgressIndicator(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        } else if (ui.recos.isEmpty()) {
+            item {
+                Text(
+                    "Écoute quelques sons (ou like-en) et tes recommandations apparaîtront ici.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        itemsIndexed(ui.recos, key = { _, t -> "reco" + t.url }) { i, t ->
+            TrackRow(t, ui, a, onClick = { a.play(ui.recos, i) })
+        }
+
+        if (top.isNotEmpty()) {
+            item { SectionTitle("Tes plus écoutés") }
+            itemsIndexed(top, key = { _, s -> "top" + s.track.url }) { i, s ->
+                TrackRow(s.track, ui, a, extra = "${s.count} écoutes", onClick = { a.play(top.map { it.track }, i) })
+            }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+// ============================================================================
+// Recherche
+// ============================================================================
+
+@Composable
+fun SearchScreen(ui: UiState, a: Actions) {
+    if (ui.results.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (!ui.loading) {
+                Text(
+                    "Tape un titre ou un artiste puis Entrée,\ncolle un lien YouTube,\nou partage une vidéo depuis l'app YouTube vers BgTube.",
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(32.dp),
+                )
+            }
+        }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(ui.results, key = { it.url }) { t ->
+            // Un résultat se lance seul ; la lecture auto enchaîne ensuite sur des sons similaires
+            TrackRow(t, ui, a, onClick = { a.play(listOf(t), 0) })
+        }
+    }
+}
+
+// ============================================================================
+// Bibliothèque : likes, playlists, historique
+// ============================================================================
+
+@Composable
+fun LibraryScreen(ui: UiState, a: Actions) {
+    val open = ui.openPlaylist
+    if (open == HISTORY) {
+        HistoryScreen(ui, a)
+        return
+    }
+    val opened = open?.let { id -> Library.playlists.firstOrNull { it.id == id } }
+    if (opened != null) {
+        PlaylistScreen(opened, ui, a)
+        return
+    }
+
+    var creating by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Ta bibliothèque", Modifier.weight(1f))
+                TextButton(onClick = { creating = true }) {
+                    Icon(Icons.Filled.Add, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Playlist")
+                }
+            }
+        }
+        items(Library.playlists, key = { it.id }) { p ->
+            LibraryRow(
+                icon = if (p.id == Library.LIKES) Icons.Filled.Favorite else Icons.AutoMirrored.Filled.List,
+                title = p.name,
+                subtitle = "${p.tracks.size} titre" + if (p.tracks.size > 1) "s" else "",
+                thumb = p.tracks.firstOrNull()?.thumb,
+            ) { ui.openPlaylist = p.id }
+        }
+        item {
+            LibraryRow(
+                icon = Icons.Filled.DateRange,
+                title = "Historique",
+                subtitle = "${Library.stats.size} titres écoutés",
+                thumb = null,
+            ) { ui.openPlaylist = HISTORY }
+        }
+    }
+
+    if (creating) {
+        NameDialog(
+            title = "Nouvelle playlist",
+            onDismiss = { creating = false },
+            onOk = { name ->
+                Library.createPlaylist(name)
+                creating = false
+            },
+        )
+    }
+}
+
+@Composable
+fun PlaylistScreen(p: Playlist, ui: UiState, a: Actions) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { ui.openPlaylist = null }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour")
+                }
+                Text(
+                    p.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (p.id != Library.LIKES) {
+                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Supprimer") }
+                }
+            }
+        }
+        item { PlayButtons(p.tracks, a) }
+        if (p.tracks.isEmpty()) {
+            item {
+                Text(
+                    if (p.id == Library.LIKES) "Appuie sur ⋮ → « J'aime » sur un titre (ou le ♥ du lecteur) pour le retrouver ici."
+                    else "Vide pour l'instant. Sur un titre : ⋮ → « Ajouter à une playlist… »",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+        itemsIndexed(p.tracks, key = { _, t -> t.url }) { i, t ->
+            TrackRow(t, ui, a, onClick = { a.play(p.tracks, i) }, fromPlaylist = p.id)
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Supprimer « ${p.name} » ?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    ui.openPlaylist = null
+                    Library.deletePlaylist(p.id)
+                }) { Text("Supprimer") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuler") } },
+        )
+    }
+}
+
+@Composable
+fun HistoryScreen(ui: UiState, a: Actions) {
+    val stats = Library.stats
+    val recent = remember(stats) { stats.values.sortedByDescending { it.lastPlayed } }
+    var confirmClear by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { ui.openPlaylist = null }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour")
+                }
+                Text("Historique", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (recent.isNotEmpty()) {
+                    IconButton(onClick = { confirmClear = true }) { Icon(Icons.Filled.Delete, "Effacer") }
+                }
+            }
+        }
+        itemsIndexed(recent, key = { _, s -> s.track.url }) { i, s ->
+            TrackRow(
+                s.track, ui, a,
+                extra = if (s.count > 1) "${s.count} écoutes" else null,
+                onClick = { a.play(recent.map { it.track }, i) },
+            )
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Effacer l'historique ?") },
+            text = { Text("Les recos repartiront de zéro (tes likes et playlists sont gardés).") },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; Library.clearHistory() }) { Text("Effacer") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Annuler") } },
+        )
+    }
+}
+
+@Composable
+fun PlayButtons(tracks: List<Track>, a: Actions) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Button(onClick = { a.play(tracks, 0) }, enabled = tracks.isNotEmpty()) {
+            Icon(Icons.Filled.PlayArrow, null)
+            Spacer(Modifier.width(4.dp))
+            Text("Lire")
+        }
+        OutlinedButton(onClick = { a.shuffle(tracks) }, enabled = tracks.isNotEmpty()) {
+            Text("🔀  Aléatoire")
+        }
+    }
+}
+
+// ============================================================================
+// Éléments
+// ============================================================================
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+fun TrackCard(t: Track, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .width(120.dp)
+            .clickable(onClick = onClick)
+    ) {
+        AsyncImage(
+            model = t.thumb,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(120.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            t.artist,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+fun TrackRow(
+    t: Track,
+    ui: UiState,
+    a: Actions,
+    onClick: () -> Unit,
+    extra: String? = null,
+    fromPlaylist: String? = null,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val liked = Library.isLiked(t.url)
+    val isCurrent = ui.current?.url == t.url
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = t.thumb,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                t.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            )
+            Text(
+                listOf(t.artist, formatDuration(t.durationSec), extra ?: "")
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • "),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (liked) {
+            Icon(
+                Icons.Filled.Favorite, "Liké",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Options") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Lire juste après") }, onClick = { menu = false; a.playNext(t) })
+                DropdownMenuItem(text = { Text("Ajouter à la file") }, onClick = { menu = false; a.enqueue(t) })
+                DropdownMenuItem(
+                    text = { Text(if (liked) "Retirer des titres likés" else "J'aime") },
+                    onClick = { menu = false; Library.toggleLike(t) },
+                )
+                DropdownMenuItem(text = { Text("Ajouter à une playlist…") }, onClick = { menu = false; ui.pickFor = t })
+                if (fromPlaylist != null && fromPlaylist != Library.LIKES) {
+                    DropdownMenuItem(
+                        text = { Text("Retirer de cette playlist") },
+                        onClick = { menu = false; Library.removeFrom(fromPlaylist, t.url) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryRow(icon: ImageVector, title: String, subtitle: String, thumb: String?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumb != null) {
+                AsyncImage(
+                    model = thumb,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+fun PlaylistPicker(t: Track, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ajouter à une playlist") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Library.playlists.forEach { p ->
+                    Text(
+                        p.name,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                Library.addTo(p.id, t)
+                                onDismiss()
+                            }
+                            .padding(vertical = 12.dp),
+                    )
+                }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        placeholder = { Text("Nouvelle playlist") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        enabled = name.isNotBlank(),
+                        onClick = {
+                            val id = Library.createPlaylist(name.trim())
+                            Library.addTo(id, t)
+                            onDismiss()
+                        },
+                    ) { Icon(Icons.Filled.Add, "Créer") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+    )
+}
+
+@Composable
+fun NameDialog(title: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                placeholder = { Text("Nom") },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onOk(name.trim()) }, enabled = name.isNotBlank()) { Text("Créer") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
+}
+
+// ============================================================================
+// Mini lecteur
+// ============================================================================
+
+@Composable
+fun MiniPlayer(ui: UiState) {
+    val p = ui.player ?: return
+    val cur = ui.current ?: return
+    var pos by remember { mutableLongStateOf(0L) }
+    var dur by remember { mutableLongStateOf(0L) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragPos by remember { mutableFloatStateOf(0f) }
+    val liked = Library.isLiked(cur.url)
+
+    LaunchedEffect(p) {
+        while (true) {
+            pos = p.currentPosition
+            dur = p.duration.coerceAtLeast(0L)
+            delay(500)
+        }
+    }
+
+    Surface(tonalElevation = 4.dp) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = cur.thumb,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(cur.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        cur.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { Library.toggleLike(cur) }) {
+                    Icon(
+                        if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        "J'aime",
+                        tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { p.seekToPrevious() }) {
+                    Text("⏮", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                }
+                IconButton(onClick = {
+                    if (p.isPlaying) p.pause() else {
+                        if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
+                        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                        p.play()
+                    }
+                }) {
+                    if (ui.buffering) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(if (ui.playing) "⏸" else "▶", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                IconButton(onClick = { p.seekToNext() }) {
+                    Text("⏭", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            ui.error?.let {
+                Text(
+                    "⚠ $it",
+                    color = Color(0xFFFF8A80),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (dur > 0) {
+                Slider(
+                    value = if (dragging) dragPos else pos.coerceIn(0L, dur).toFloat(),
+                    onValueChange = { dragging = true; dragPos = it },
+                    onValueChangeFinished = {
+                        p.seekTo(dragPos.toLong())
+                        pos = dragPos.toLong()
+                        dragging = false
+                    },
+                    valueRange = 0f..dur.toFloat(),
+                    modifier = Modifier.height(28.dp),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatDuration(pos / 1000).ifEmpty { "0:00" }, style = MaterialTheme.typography.labelSmall)
+                    Text(formatDuration(dur / 1000), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+fun formatDuration(sec: Long): String {
+    if (sec <= 0) return ""
+    val h = sec / 3600
+    val m = (sec % 3600) / 60
+    val s = sec % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}

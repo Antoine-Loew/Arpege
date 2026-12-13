@@ -9,5 +9,6 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         NewPipe.init(OkDownloader.instance, Localization("fr", "FR"), ContentCountry("FR"))
+        Library.init(this)
     }
 }
