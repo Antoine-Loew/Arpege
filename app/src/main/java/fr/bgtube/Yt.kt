@@ -20,7 +20,13 @@ import java.util.concurrent.ConcurrentHashMap
 object Yt {
     private const val CACHE_MS = 4L * 60 * 60 * 1000 // les liens de flux YouTube expirent après ~6 h
 
-    private class Entry(val time: Long, val stream: String, val track: Track, val related: List<Track>)
+    private class Entry(
+        val time: Long,
+        val stream: String,
+        val track: Track,
+        val related: List<Track>,
+        val tags: List<String>,
+    )
 
     private val cache = ConcurrentHashMap<String, Entry>()
     private val urlRegex = Regex("""https?://\S+""")
@@ -83,6 +89,7 @@ object Yt {
             related = info.relatedItems.filterIsInstance<StreamInfoItem>()
                 .map { it.toTrack() }
                 .filter { it.url != k },
+            tags = runCatching { info.tags.orEmpty() }.getOrDefault(emptyList()),
         )
         cache[k] = entry
         return entry
@@ -94,6 +101,9 @@ object Yt {
 
     /** Titres similaires proposés par YouTube pour ce morceau. */
     suspend fun related(url: String): List<Track> = withContext(Dispatchers.IO) { load(url).related }
+
+    /** Tags YouTube du morceau (servent à deviner le style musical). */
+    suspend fun tags(url: String): List<String> = withContext(Dispatchers.IO) { load(url).tags }
 
     fun invalidate(url: String) {
         cache.remove(key(url))

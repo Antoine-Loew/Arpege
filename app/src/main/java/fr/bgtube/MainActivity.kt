@@ -220,7 +220,10 @@ class MainActivity : ComponentActivity() {
         ui.recosLoading = true
         lifecycleScope.launch {
             try {
-                ui.recos = Reco.forYou()
+                val mixes = Reco.mixes()
+                ui.mixes = mixes
+                ui.recos = Reco.blend(mixes)
+                ui.openMix = ui.openMix?.let { old -> mixes.firstOrNull { it.id == old.id } }
                 ui.recosLoaded = true
             } catch (e: CancellationException) {
                 throw e

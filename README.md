@@ -1,14 +1,15 @@
 # BgTube 🎧
 
 Je voulais juste une app pour écouter YouTube et YouTube Music **en arrière-plan, tranquille** :
-écran éteint, en changeant d'app, sans payer Premium et sans pubs.
+écran éteint, en changeant d'app.
 Du coup je l'ai faite. Enfin, je l'ai fait faire : merci les LLM, codé en 5 min (et quelques allers-retours
 pour que YouTube arrête de bloquer la lecture 🙃).
 
 > ⚠️ **Testé uniquement sur mon téléphone** (un Samsung sous Android récent). Aucune garantie que ça marche
-> ailleurs, ni que ça marche encore demain : YouTube change régulièrement ses protections.
-> Projet perso, pas affilié à YouTube/Google. La lecture en arrière-plan sans Premium va contre leurs
-> conditions d'utilisation : à utiliser pour toi, en connaissance de cause.
+> ailleurs, ni que ça marche encore demain.
+>
+> Projet perso, fourni tel quel. **L'utilisation de l'app se fait sous ta seule responsabilité ;
+> je décline toute responsabilité quant à son usage.**
 
 ## Ce que ça fait
 
@@ -18,7 +19,7 @@ pour que YouTube arrête de bloquer la lecture 🙃).
 - 🔔 Lecteur dans la **barre de notifications**, sur l'**écran verrouillé**, contrôles casque / Bluetooth
 - ❤️ **Titres likés** et **playlists** (lecture normale ou aléatoire)
 - 🕘 **Historique** d'écoute
-- ✨ **Recos perso** (« Pour toi ») calculées à partir de ce que tu écoutes et likes
+- ✨ **Recos perso** : un **mix par style** que tu écoutes (rap, chill, rock…) + un « Pour toi » qui mélange tout
 - 📻 **Lecture auto** : quand la file est finie, ça enchaîne sur des sons similaires (désactivable)
 
 Tout est stocké **en local sur le téléphone** : pas de compte, pas de serveur, rien n'est envoyé ailleurs
@@ -26,14 +27,18 @@ qu'à YouTube pour lire la musique.
 
 ### Comment marchent les recos
 
-Pas d'IA ni de compte Google, juste un petit algo maison :
-1. il prend tes titres les plus écoutés (en favorisant les écoutes récentes), tes derniers sons et quelques likes ;
-2. il récupère les titres que YouTube considère comme similaires pour chacun ;
-3. un titre marque des points chaque fois qu'il revient (plus il est haut dans la liste, plus il en marque),
-   avec un bonus pour les artistes que tu écoutes souvent ;
-4. il retire ce que tu as écouté ces 3 derniers jours pour garder de la découverte.
+Pas d'IA ni de compte, juste un petit algo maison :
+1. il prend tes titres les plus écoutés (en favorisant les écoutes récentes), tes derniers sons et tes likes ;
+2. il récupère les titres similaires de chacun ;
+3. il **regroupe tes sons par style** : deux titres vont ensemble s'ils sont du même artiste, si l'un est dans
+   les similaires de l'autre, ou si leurs similaires ont assez d'artistes en commun. Si t'écoutes du rap
+   et du lo-fi, tu obtiens deux groupes séparés, sans que l'app ait besoin de connaître les genres ;
+4. chaque groupe devient un **mix** (« Mix Rap », « Mix Chill / Lo-fi »…, le nom est deviné à partir des tags
+   des vidéos, sinon c'est l'artiste principal) : un titre marque des points chaque fois qu'il revient dans
+   les similaires du groupe, avec un bonus pour les artistes que tu écoutes souvent ;
+5. il retire ce que tu as écouté ces 3 derniers jours pour garder de la découverte.
 
-Bouton ↻ sur l'accueil pour recalculer.
+« Pour toi » pioche un peu dans chaque mix. Bouton ↻ sur l'accueil pour recalculer.
 
 ## Installer
 

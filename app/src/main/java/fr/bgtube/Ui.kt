@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -91,6 +92,8 @@ class UiState {
     var loading by mutableStateOf(false)
 
     var recos by mutableStateOf<List<Track>>(emptyList())
+    var mixes by mutableStateOf<List<Mix>>(emptyList())
+    var openMix by mutableStateOf<Mix?>(null)
     var recosLoading by mutableStateOf(false)
     var recosLoaded = false
 
@@ -124,6 +127,7 @@ class Actions(
 @Composable
 fun AppRoot(ui: UiState, a: Actions) {
     BackHandler(enabled = ui.openPlaylist != null) { ui.openPlaylist = null }
+    BackHandler(enabled = ui.openMix != null && ui.screen == Screen.HOME) { ui.openMix = null }
     BackHandler(enabled = ui.openPlaylist == null && ui.screen != Screen.HOME) { ui.screen = Screen.HOME }
 
     Scaffold(
@@ -137,6 +141,7 @@ fun AppRoot(ui: UiState, a: Actions) {
                             selected = ui.screen == s,
                             onClick = {
                                 if (ui.screen == s && s == Screen.LIBRARY) ui.openPlaylist = null
+                                if (ui.screen == s && s == Screen.HOME) ui.openMix = null
                                 ui.screen = s
                             },
                             icon = { Icon(s.icon, null) },
@@ -253,6 +258,12 @@ fun Suggestions(ui: UiState, a: Actions) {
 fun HomeScreen(ui: UiState, a: Actions) {
     LaunchedEffect(Unit) { a.ensureRecos() }
 
+    val openMix = ui.openMix
+    if (openMix != null) {
+        MixScreen(openMix, ui, a)
+        return
+    }
+
     val stats = Library.stats
     val recent = remember(stats) { stats.values.sortedByDescending { it.lastPlayed }.take(15) }
     val top = remember(stats) { stats.values.filter { it.count >= 2 }.sortedByDescending { it.count }.take(10) }
@@ -310,6 +321,20 @@ fun HomeScreen(ui: UiState, a: Actions) {
             }
         }
 
+        if (ui.mixes.size > 1 || (ui.mixes.size == 1 && !ui.recosLoading)) {
+            item { SectionTitle("Tes mixes") }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    itemsIndexed(ui.mixes, key = { _, m -> m.id }) { i, m ->
+                        MixCard(m, i) { ui.openMix = m }
+                    }
+                }
+            }
+        }
+
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Pour toi", Modifier.weight(1f))
@@ -345,6 +370,85 @@ fun HomeScreen(ui: UiState, a: Actions) {
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+private val mixColors = listOf(
+    Color(0xFFFF5C77) to Color(0xFF7B2FF7),
+    Color(0xFF00C9A7) to Color(0xFF0061A8),
+    Color(0xFFFFB547) to Color(0xFFE5446D),
+    Color(0xFF7F7FD5) to Color(0xFF86A8E7),
+    Color(0xFF43E97B) to Color(0xFF1B6E4A),
+)
+
+@Composable
+fun MixCard(m: Mix, index: Int, onClick: () -> Unit) {
+    val (c1, c2) = mixColors[index % mixColors.size]
+    Column(
+        Modifier
+            .width(150.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            Modifier
+                .size(150.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.linearGradient(listOf(c1, c2))),
+        ) {
+            AsyncImage(
+                model = m.tracks.firstOrNull()?.thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.35f,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Text(
+                m.name,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp),
+            )
+        }
+        Text(
+            m.subtitle,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+fun MixScreen(m: Mix, ui: UiState, a: Actions) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { ui.openMix = null }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour")
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(m.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "D'après : ${m.subtitle}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        item { PlayButtons(m.tracks, a) }
+        itemsIndexed(m.tracks, key = { _, t -> t.url }) { i, t ->
+            TrackRow(t, ui, a, onClick = { a.play(m.tracks, i) })
+        }
     }
 }
 
