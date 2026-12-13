@@ -6,7 +6,10 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -18,6 +21,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
+
+/** Dernière erreur de lecture détaillée, lue par l'écran principal (même processus). */
+object ErrorLog {
+    @Volatile var last: String? = null
+}
 
 /**
  * Service de lecture : continue de jouer écran éteint / app fermée,
@@ -32,9 +41,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        val http = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setUserAgent(null)
+        val http = OkHttpDataSource.Factory(OkDownloader.client)
         val withHeaders = ResolvingDataSource.Factory(http) { spec -> YtRequest.adapt(spec) }
 
         val player = ExoPlayer.Builder(this)
@@ -50,9 +57,54 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) = handleError(player, error)
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) ErrorLog.last = null
+            }
+        })
+
         session = MediaSession.Builder(this, player)
             .setCallback(Callback())
             .build()
+    }
+
+    private val retried = HashSet<String>()
+
+    private fun handleError(player: ExoPlayer, error: PlaybackException) {
+        val item = player.currentMediaItem
+        val uri = item?.localConfiguration?.uri
+        val http = generateSequence<Throwable>(error) { it.cause }
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()
+        ErrorLog.last = buildString {
+            append(error.errorCodeName.removePrefix("ERROR_CODE_"))
+            if (http != null) {
+                append(" · HTTP ").append(http.responseCode)
+                val body = runCatching { String(http.responseBody).trim().take(80) }.getOrDefault("")
+                if (body.isNotEmpty()) append(" · ").append(body)
+            } else {
+                generateSequence<Throwable>(error.cause) { it.cause }.lastOrNull()?.let {
+                    append(" · ").append(it.javaClass.simpleName).append(": ").append(it.message?.take(80))
+                }
+            }
+            if (uri != null) append(" · client=").append(uri.getQueryParameter("c"))
+                .append(" itag=").append(uri.getQueryParameter("itag"))
+        }
+
+        // Une nouvelle tentative avec un lien tout neuf
+        val id = item?.mediaId ?: return
+        if (!retried.add(id)) return
+        scope.launch {
+            Yt.invalidate(id)
+            val fresh = runCatching { Yt.resolve(id) }.getOrNull() ?: return@launch
+            val idx = player.currentMediaItemIndex
+            if (idx in 0 until player.mediaItemCount) {
+                player.replaceMediaItem(idx, fresh)
+                player.prepare()
+                player.play()
+            }
+        }
     }
 
     private inner class Callback : MediaSession.Callback {

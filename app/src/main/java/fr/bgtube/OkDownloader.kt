@@ -11,10 +11,18 @@ import java.util.concurrent.TimeUnit
 /** Couche réseau utilisée par NewPipeExtractor pour parler à YouTube. */
 class OkDownloader private constructor() : Downloader() {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+    companion object {
+        const val USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+
+        /** Client partagé : extraction ET lecture passent par le même réseau / la même IP. */
+        val client: OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+
+        val instance: OkDownloader by lazy { OkDownloader() }
+    }
 
     override fun execute(request: Request): Response {
         val method = request.httpMethod()
@@ -44,11 +52,5 @@ class OkDownloader private constructor() : Downloader() {
                 r.request.url.toString(),
             )
         }
-    }
-
-    companion object {
-        const val USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
-        val instance: OkDownloader by lazy { OkDownloader() }
     }
 }

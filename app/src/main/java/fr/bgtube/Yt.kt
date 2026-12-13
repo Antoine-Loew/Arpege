@@ -54,6 +54,10 @@ object Yt {
             .distinctBy { it.url }
     }
 
+    fun invalidate(url: String) {
+        cache.remove(normalize(url))
+    }
+
     suspend fun suggest(query: String): List<String> = withContext(Dispatchers.IO) {
         ServiceList.YouTube.suggestionExtractor.suggestionList(query)
     }

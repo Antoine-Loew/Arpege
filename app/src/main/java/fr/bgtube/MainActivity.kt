@@ -91,6 +91,7 @@ class UiState {
     var artist by mutableStateOf<String?>(null)
     var artwork by mutableStateOf<Uri?>(null)
     var playing by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
 }
 
 class MainActivity : ComponentActivity() {
@@ -102,10 +103,7 @@ class MainActivity : ComponentActivity() {
         override fun onEvents(player: Player, events: Player.Events) = sync(player)
 
         override fun onPlayerError(error: PlaybackException) {
-            val detail = generateSequence<Throwable>(error) { it.cause }
-                .mapNotNull { it.message }
-                .firstOrNull { "Response code" in it } ?: error.message.orEmpty()
-            toast("Erreur de lecture : ${error.errorCodeName}\n$detail")
+            ui.error = ErrorLog.last ?: error.errorCodeName
         }
     }
 
@@ -115,6 +113,7 @@ class MainActivity : ComponentActivity() {
         ui.artist = md.artist?.toString()
         ui.artwork = md.artworkUri
         ui.playing = p.isPlaying
+        if (p.isPlaying) ui.error = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -428,6 +427,14 @@ fun MiniPlayer(ui: UiState) {
                     }
                 }) { Text(if (ui.playing) "⏸" else "▶", fontSize = 22.sp) }
                 TextButton(onClick = { p.seekToNext() }) { Text("⏭", fontSize = 22.sp) }
+            }
+            ui.error?.let {
+                Text(
+                    "⚠ $it",
+                    color = Color(0xFFFF8A80),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
             if (dur > 0) {
                 Slider(
