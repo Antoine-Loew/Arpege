@@ -1,0 +1,59 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Rebuild chaque lundi avec la dernière version de NewPipeExtractor
+  # (YouTube change souvent des trucs, ça garde l'app fonctionnelle)
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Dernière version de NewPipeExtractor
+        id: npe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh api repos/TeamNewPipe/NewPipeExtractor/releases/latest --jq .tag_name || echo "")
+          echo "NewPipeExtractor: ${TAG:-fallback}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Compiler l'APK
+        run: gradle assembleDebug --stacktrace -PnpeVersion=${{ steps.npe.outputs.tag }} -PversionCode=${{ github.run_number }}
+
+      - name: Renommer
+        run: cp app/build/outputs/apk/debug/app-debug.apk BgTube.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BgTube
+          path: BgTube.apk
+
+      - name: Publier dans la Release "latest"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: BgTube (dernière version)
+          body: |
+            Build #${{ github.run_number }} — NewPipeExtractor ${{ steps.npe.outputs.tag }}
+            Télécharge **BgTube.apk** ci-dessous et ouvre-le sur ton téléphone Android.
+          files: BgTube.apk
+          make_latest: true
