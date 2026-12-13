@@ -35,9 +35,7 @@ class PlaybackService : MediaSessionService() {
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent(null)
-        val withHeaders = ResolvingDataSource.Factory(http) { spec ->
-            spec.withAdditionalHeaders(StreamHeaders.forUrl(spec.uri.toString()))
-        }
+        val withHeaders = ResolvingDataSource.Factory(http) { spec -> YtRequest.adapt(spec) }
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(withHeaders))

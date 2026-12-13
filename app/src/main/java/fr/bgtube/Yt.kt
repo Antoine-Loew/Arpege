@@ -54,6 +54,10 @@ object Yt {
             .distinctBy { it.url }
     }
 
+    suspend fun suggest(query: String): List<String> = withContext(Dispatchers.IO) {
+        ServiceList.YouTube.suggestionExtractor.suggestionList(query)
+    }
+
     /** Transforme un lien YouTube / YouTube Music en élément lisible par le lecteur (flux audio seul). */
     suspend fun resolve(url: String): MediaItem = withContext(Dispatchers.IO) {
         val key = normalize(url)
@@ -100,38 +104,51 @@ object Yt {
         url.replace("music.youtube.com", "www.youtube.com").replace("m.youtube.com", "www.youtube.com")
 }
 
-/** En-têtes HTTP à envoyer selon le "client" YouTube qui a fourni le lien de flux (paramètre c=). */
-object StreamHeaders {
-    private const val VR_UA =
-        "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Oculus Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)"
+/**
+ * Adapte les requêtes vers les serveurs vidéo de YouTube (/videoplayback) comme le fait NewPipe :
+ * méthode POST avec un petit corps, paramètre rn, User-Agent du client qui a fourni le lien.
+ * Sans ça, YouTube répond 403 et rien ne joue.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+object YtRequest {
+    private val POST_BODY = byteArrayOf(0x78, 0)
+    private val requestNumber = java.util.concurrent.atomic.AtomicLong(0)
 
-    private val androidUa by lazy {
-        helperUa("getAndroidUserAgent") ?: "com.google.android.youtube/20.10.38 (Linux; U; Android 15) gzip"
-    }
-    private val iosUa by lazy {
-        helperUa("getIosUserAgent")
-            ?: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+    private val visionOsUa by lazy {
+        helperUa("getVisionOsUserAgent")
+            ?: "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; FR)"
     }
 
     // Appel par réflexion pour rester compatible avec toutes les versions de NewPipeExtractor
     private fun helperUa(name: String): String? = runCatching {
         Class.forName("org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper")
             .getMethod(name, Localization::class.java)
-            .invoke(null, *arrayOf<Any?>(null)) as String
+            .invoke(null, *arrayOf<Any?>(Localization("fr", "FR"))) as String
     }.getOrNull()
 
-    fun forUrl(url: String): Map<String, String> {
-        val c = runCatching { Uri.parse(url).getQueryParameter("c") }.getOrNull()?.uppercase()
-        return when {
-            c == null -> mapOf("User-Agent" to OkDownloader.USER_AGENT)
-            c.startsWith("ANDROID_VR") -> mapOf("User-Agent" to VR_UA)
-            c.startsWith("ANDROID") -> mapOf("User-Agent" to androidUa)
-            c.startsWith("IOS") -> mapOf("User-Agent" to iosUa)
-            else -> mapOf(
-                "User-Agent" to OkDownloader.USER_AGENT,
-                "Origin" to "https://www.youtube.com",
-                "Referer" to "https://www.youtube.com/",
-            )
+    fun adapt(spec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
+        val uri = spec.uri
+        if (uri.path?.startsWith("/videoplayback") != true) return spec
+
+        var url = uri.toString()
+        if (!url.contains("&rn=")) url += "&rn=" + requestNumber.getAndIncrement()
+
+        val headers = HashMap(spec.httpRequestHeaders)
+        headers["TE"] = "trailers"
+        headers["User-Agent"] = if (url.contains("&c=VISIONOS")) visionOsUa else OkDownloader.USER_AGENT
+        if (url.contains("&c=WEB")) {
+            headers["Origin"] = "https://www.youtube.com"
+            headers["Referer"] = "https://www.youtube.com"
+            headers["Sec-Fetch-Dest"] = "empty"
+            headers["Sec-Fetch-Mode"] = "cors"
+            headers["Sec-Fetch-Site"] = "cross-site"
         }
+
+        return spec.buildUpon()
+            .setUri(Uri.parse(url))
+            .setHttpMethod(androidx.media3.datasource.DataSpec.HTTP_METHOD_POST)
+            .setHttpBody(POST_BODY)
+            .setHttpRequestHeaders(headers)
+            .build()
     }
 }

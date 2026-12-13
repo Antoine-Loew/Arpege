@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -30,8 +31,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -65,12 +68,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil.compose.AsyncImage
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
@@ -79,6 +84,7 @@ class UiState {
     var query by mutableStateOf("")
     var music by mutableStateOf(true)
     var results by mutableStateOf<List<Track>>(emptyList())
+    var suggestions by mutableStateOf<List<String>>(emptyList())
     var loading by mutableStateOf(false)
     var player by mutableStateOf<Player?>(null)
     var title by mutableStateOf<String?>(null)
@@ -94,6 +100,13 @@ class MainActivity : ComponentActivity() {
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = sync(player)
+
+        override fun onPlayerError(error: PlaybackException) {
+            val detail = generateSequence<Throwable>(error) { it.cause }
+                .mapNotNull { it.message }
+                .firstOrNull { "Response code" in it } ?: error.message.orEmpty()
+            toast("Erreur de lecture : ${error.errorCodeName}\n$detail")
+        }
     }
 
     private fun sync(p: Player) {
@@ -123,7 +136,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF5C77))) {
-                AppScreen(ui, onSearch = ::search, onPlay = ::playNow, onQueue = ::enqueue)
+                AppScreen(ui, onQueryChange = ::onQueryChange, onSearch = ::search, onPlay = ::playNow, onQueue = ::enqueue)
             }
         }
 
@@ -153,7 +166,30 @@ class MainActivity : ComponentActivity() {
         play(link, addToQueue = false)
     }
 
+    private var suggestJob: Job? = null
+
+    private fun onQueryChange(q: String) {
+        ui.query = q
+        suggestJob?.cancel()
+        if (q.isBlank() || Yt.findLink(q) != null) {
+            ui.suggestions = emptyList()
+            return
+        }
+        suggestJob = lifecycleScope.launch {
+            delay(250)
+            ui.suggestions = try {
+                Yt.suggest(q).take(8)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+    }
+
     private fun search() {
+        suggestJob?.cancel()
+        ui.suggestions = emptyList()
         val q = ui.query.trim()
         if (q.isEmpty()) return
         Yt.findLink(q)?.let { play(it, addToQueue = false); return }
@@ -205,6 +241,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppScreen(
     ui: UiState,
+    onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onPlay: (Track) -> Unit,
     onQueue: (Track) -> Unit,
@@ -221,14 +258,17 @@ fun AppScreen(
             ) {
                 OutlinedTextField(
                     value = ui.query,
-                    onValueChange = { ui.query = it },
+                    onValueChange = onQueryChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("Rechercher ou coller un lien") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { doSearch() }),
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
                     trailingIcon = {
-                        IconButton(onClick = doSearch) { Icon(Icons.Filled.Search, "Rechercher") }
+                        if (ui.query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Filled.Clear, "Effacer") }
+                        }
                     },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -255,6 +295,35 @@ fun AppScreen(
             LazyColumn(Modifier.fillMaxSize()) {
                 items(ui.results, key = { it.url }) { t -> ResultRow(t, onPlay, onQueue) }
             }
+            if (ui.suggestions.isNotEmpty()) {
+                Surface(
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                ) {
+                    LazyColumn {
+                        items(ui.suggestions) { s ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onQueryChange(s)
+                                        doSearch()
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(14.dp))
+                                Text(s, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
             if (ui.loading) {
                 LinearProgressIndicator(
                     Modifier
@@ -262,9 +331,9 @@ fun AppScreen(
                         .align(Alignment.TopCenter)
                 )
             }
-            if (ui.results.isEmpty() && !ui.loading) {
+            if (ui.results.isEmpty() && !ui.loading && ui.suggestions.isEmpty()) {
                 Text(
-                    "Cherche un son, colle un lien YouTube,\nou partage une vidéo depuis l'app YouTube vers BgTube.\n\nLa musique continue écran éteint.",
+                    "Tape un titre ou un artiste puis Entrée, colle un lien YouTube,\nou partage une vidéo depuis l'app YouTube vers BgTube.\n\nLa musique continue écran éteint.",
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(32.dp),
