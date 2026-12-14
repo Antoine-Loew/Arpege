@@ -19,7 +19,7 @@ android {
         versionName = "0.${versionCode}"
         // Dépôt GitHub où chercher les mises à jour (la CI passe le sien : un fork vérifie son propre dépôt)
         val updateRepo = (findProperty("updateRepo") as String?)?.takeIf { it.matches(Regex("[\\w.-]+/[\\w.-]+")) }
-            ?: "Antoine-Loew/Bgtube"
+            ?: "Antoine-Loew/arpege"
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 

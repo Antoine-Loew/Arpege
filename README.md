@@ -61,7 +61,8 @@ téléphone, rien n'est envoyé ailleurs.
 Android 9 minimum.
 
 
-1. Onglet **Releases** du repo → `Arpege.apk` → le télécharger **depuis Samsung Internet ou Chrome**
+1. Lien direct : https://github.com/Antoine-Loew/arpege/releases/download/latest/Arpege.apk
+   (ou onglet **Releases** du repo → `Arpege.apk`) → le télécharger **depuis Samsung Internet ou Chrome**
    (Brave bloque les APK)
 2. Ouvrir le fichier, autoriser « Installer des applis inconnues » pour le navigateur
 3. Accepter les **notifications** au premier lancement (pour avoir le lecteur dans la barre du haut)
