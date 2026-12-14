@@ -97,6 +97,8 @@ class MainActivity : ComponentActivity() {
                 pickImport.launch(arrayOf("application/zip", "application/x-zip-compressed", "text/*", "application/octet-stream"))
             },
             discover = ::discover,
+            next = ::skipNext,
+            previous = ::skipPrevious,
             backup = {
                 val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
                 exportBackup.launch("arpege-sauvegarde-$day.json")
@@ -265,6 +267,72 @@ class MainActivity : ComponentActivity() {
                 ui.recosLoading = false
             }
         }
+    }
+
+    // ---- Boutons précédent / suivant ----
+
+    private fun queueIds(c: MediaController) = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }.toSet()
+
+    /**
+     * Suivant : titre suivant de la file. Si on est au bout (la lecture auto n'a pas encore eu le
+     * temps d'ajouter un son, ou elle est désactivée), on va chercher tout de suite un son similaire.
+     */
+    private fun skipNext() = withController { c ->
+        if (c.hasNextMediaItem()) {
+            c.seekToNextMediaItem()
+            c.play()
+            return@withController
+        }
+        val current = c.currentMediaItem?.mediaId ?: return@withController
+        lifecycleScope.launch {
+            ui.loading = true
+            try {
+                val related = Yt.related(current)
+                val queue = queueIds(c)
+                val dayAgo = System.currentTimeMillis() - 86_400_000L
+                val recent = Library.stats.values.filter { it.lastPlayed > dayAgo }.map { it.track.url }.toSet()
+                val next = Reco.pickNext(related, queue + recent) ?: Reco.pickNext(related, queue)
+                if (next == null) {
+                    toast("Rien à enchaîner après ce titre")
+                } else {
+                    if (!c.hasNextMediaItem()) c.addMediaItem(Yt.mediaItem(next)) // la lecture auto a pu passer avant
+                    c.seekToNextMediaItem()
+                    c.play()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Impossible de passer au suivant : ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                ui.loading = false
+            }
+        }
+    }
+
+    /**
+     * Précédent : 1er appui = retour au début du titre ; 2e appui (dans les 3 premières secondes)
+     * = titre d'avant. S'il n'y a rien avant dans la file (ex. lancé depuis la recherche),
+     * on reprend le dernier son écouté dans l'historique.
+     */
+    private fun skipPrevious() = withController { c ->
+        if (c.currentPosition > 3_000) {
+            c.seekTo(0)
+            return@withController
+        }
+        if (c.hasPreviousMediaItem()) {
+            c.seekToPreviousMediaItem()
+            c.play()
+            return@withController
+        }
+        val queue = queueIds(c)
+        val previous = Library.recent().map { it.track }.firstOrNull { it.url !in queue }
+        if (previous == null) {
+            c.seekTo(0)
+            return@withController
+        }
+        c.addMediaItem(0, Yt.mediaItem(previous))
+        c.seekToPreviousMediaItem()
+        c.play()
     }
 
     // ---- Sauvegarde ----

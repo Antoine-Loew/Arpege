@@ -125,6 +125,8 @@ class Actions(
     val openNotifSettings: () -> Unit,
     val pickImportFile: () -> Unit,
     val discover: () -> Unit,
+    val next: () -> Unit,
+    val previous: () -> Unit,
     val backup: () -> Unit,
     val restore: () -> Unit,
     val importLink: (String) -> Unit,
@@ -144,7 +146,7 @@ fun AppRoot(ui: UiState, a: Actions) {
         topBar = { SearchHeader(ui, a) },
         bottomBar = {
             Column {
-                if (ui.current != null) MiniPlayer(ui)
+                if (ui.current != null) MiniPlayer(ui, a)
                 NavigationBar {
                     Screen.entries.forEach { s ->
                         NavigationBarItem(
@@ -1020,7 +1022,7 @@ fun NameDialog(title: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
 // ============================================================================
 
 @Composable
-fun MiniPlayer(ui: UiState) {
+fun MiniPlayer(ui: UiState, a: Actions) {
     val p = ui.player ?: return
     val cur = ui.current ?: return
     var pos by remember { mutableLongStateOf(0L) }
@@ -1066,7 +1068,7 @@ fun MiniPlayer(ui: UiState) {
                         tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { p.seekToPrevious() }) {
+                IconButton(onClick = a.previous) {
                     Text("⏮", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = {
@@ -1082,7 +1084,7 @@ fun MiniPlayer(ui: UiState) {
                         Text(if (ui.playing) "⏸" else "▶", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
                     }
                 }
-                IconButton(onClick = { p.seekToNext() }) {
+                IconButton(onClick = a.next) {
                     Text("⏭", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = {
