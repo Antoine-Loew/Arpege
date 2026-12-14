@@ -62,9 +62,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: BgTube (dernière version)
+          name: BgTube v0.${{ github.run_number }}
           body: |
-            Build #${{ github.run_number }} — NewPipeExtractor ${{ steps.npe.outputs.tag }}
+            **BgTube v0.${{ github.run_number }}** (NewPipeExtractor ${{ steps.npe.outputs.tag }})
             Télécharge **BgTube.apk** ci-dessous et ouvre-le sur ton téléphone Android.
           files: BgTube.apk
           make_latest: true
