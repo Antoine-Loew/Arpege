@@ -18,6 +18,8 @@ pour que YouTube arrête de bloquer la lecture 🙃).
 - 🔊 **Audio seul**, en arrière-plan : écran éteint, autre app ouverte, app fermée des récents
 - 🔔 Lecteur dans la **barre de notifications**, sur l'**écran verrouillé**, contrôles casque / Bluetooth
 - ❤️ **Titres likés** et **playlists** (lecture normale ou aléatoire)
+- 📥 **Import de tes likes YouTube Music** (et de tes playlists) via l'export Google Takeout,
+  ou d'une playlist publique par son lien
 - 🕘 **Historique** d'écoute
 - ✨ **Recos perso** : un **mix par style** que tu écoutes (rap, chill, rock…) + un « Pour toi » qui mélange tout
 - 📻 **Lecture auto** : quand la file est finie, ça enchaîne sur des sons similaires (désactivable)
@@ -39,6 +41,18 @@ Pas d'IA ni de compte, juste un petit algo maison :
 5. il retire ce que tu as écouté ces 3 derniers jours pour garder de la découverte.
 
 « Pour toi » pioche un peu dans chaque mix. Bouton ↻ sur l'accueil pour recalculer.
+
+### Importer ses likes YouTube Music
+
+Les likes sont privés, donc l'app passe par l'export officiel de Google (aucune connexion à ton compte
+dans l'app) :
+1. [takeout.google.com](https://takeout.google.com) → « Tout désélectionner »
+2. Cocher « YouTube et YouTube Music » → « Toutes les données YouTube incluses » → ne garder que « playlists »
+3. Créer l'export, télécharger le `.zip` reçu par mail
+4. Dans l'app : Bibliothèque → Importer → choisir le `.zip` (ou juste le `.csv` des likes)
+
+Les likes vont dans « Titres likés », les autres playlists sont recréées. Le fichier est lu sur le
+téléphone, rien n'est envoyé ailleurs.
 
 ## Installer
 

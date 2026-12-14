@@ -100,6 +100,26 @@ object Library {
         save()
     }
 
+    /** Ajoute des titres importés aux likes (sans doublons). Renvoie le nombre de nouveaux. */
+    fun importLikes(tracks: List<Track>): Int {
+        val current = likes.tracks
+        val known = current.map { it.url }.toHashSet()
+        val fresh = tracks.filter { known.add(it.url) }
+        playlists = playlists.map { p -> if (p.id == LIKES) p.copy(tracks = current + fresh) else p }
+        save()
+        return fresh.size
+    }
+
+    /** Crée une playlist importée (nom unique). */
+    fun importPlaylist(name: String, tracks: List<Track>) {
+        val names = playlists.map { it.name }.toSet()
+        var finalName = name.ifBlank { "Playlist importée" }
+        var i = 2
+        while (finalName in names) finalName = "$name ($i)".also { i++ }
+        playlists = playlists + Playlist(UUID.randomUUID().toString(), finalName, tracks.distinctBy { it.url })
+        save()
+    }
+
     fun updateAutoplay(on: Boolean) {
         autoplay = on
         save()

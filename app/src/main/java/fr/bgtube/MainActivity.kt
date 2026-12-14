@@ -4,11 +4,13 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -25,7 +27,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : ComponentActivity() {
 
@@ -45,6 +51,10 @@ class MainActivity : ComponentActivity() {
         ui.playing = p.isPlaying
         ui.buffering = p.playbackState == Player.STATE_BUFFERING
         if (p.isPlaying) ui.error = null
+    }
+
+    private val pickImport = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importFile(uri)
     }
 
     private val actions by lazy {
@@ -74,6 +84,14 @@ class MainActivity : ComponentActivity() {
             refreshRecos = { loadRecos(force = true) },
             ensureRecos = { loadRecos(force = false) },
             openNotifSettings = ::openNotifSettings,
+            pickImportFile = {
+                ui.showImport = false
+                pickImport.launch(arrayOf("application/zip", "application/x-zip-compressed", "text/*", "application/octet-stream"))
+            },
+            importLink = { link ->
+                ui.showImport = false
+                importPlaylistLink(link)
+            },
         )
     }
 
@@ -232,6 +250,84 @@ class MainActivity : ComponentActivity() {
             } finally {
                 ui.recosLoading = false
             }
+        }
+    }
+
+    // ---- Import (Takeout / lien de playlist) ----
+
+    /** Lance [work] en affichant la progression lue dans [counter] (sur [total] si connu). */
+    private fun runImport(label: String, total: () -> Int, counter: AtomicInteger, work: suspend () -> String) {
+        if (ui.importStatus != null) {
+            toast("Un import est déjà en cours")
+            return
+        }
+        ui.importStatus = label
+        ui.importFraction = null
+        lifecycleScope.launch {
+            val ticker = launch {
+                while (isActive) {
+                    val t = total()
+                    val n = counter.get()
+                    if (t > 0) {
+                        ui.importStatus = "$label $n / $t"
+                        ui.importFraction = (n.toFloat() / t).coerceIn(0f, 1f)
+                    } else if (n > 0) {
+                        ui.importStatus = "$label $n"
+                    }
+                    delay(300)
+                }
+            }
+            try {
+                val summary = work()
+                ui.recosLoaded = false
+                loadRecos(force = true)
+                toast(summary)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Import impossible : ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                ticker.cancel()
+                ui.importStatus = null
+                ui.importFraction = null
+            }
+        }
+    }
+
+    private fun importFile(uri: Uri) {
+        val counter = AtomicInteger(0)
+        var total = 0
+        runImport("Import des titres…", { total }, counter) {
+            val parsed = withContext(Dispatchers.IO) { Importer.read(this@MainActivity, uri) }
+            if (parsed.isEmpty()) throw IllegalStateException("aucun titre trouvé dans ce fichier")
+            total = parsed.sumOf { it.ids.size }
+            var likes = 0
+            var lists = 0
+            for (p in parsed) {
+                val tracks = Importer.resolve(p.ids, counter)
+                if (p.isLikes || !p.fromZip) likes += Library.importLikes(tracks)
+                else if (tracks.isNotEmpty()) {
+                    Library.importPlaylist(p.name, tracks)
+                    lists++
+                }
+            }
+            buildString {
+                append("$likes like")
+                if (likes > 1) append("s")
+                append(" importé")
+                if (likes > 1) append("s")
+                if (lists > 0) append(" + $lists playlist").append(if (lists > 1) "s" else "")
+            }
+        }
+    }
+
+    private fun importPlaylistLink(link: String) {
+        val counter = AtomicInteger(0)
+        runImport("Lecture de la playlist…", { 0 }, counter) {
+            val (name, tracks) = Importer.fromPlaylistLink(link.trim(), counter)
+            if (tracks.isEmpty()) throw IllegalStateException("playlist vide ou privée")
+            Library.importPlaylist(name, tracks)
+            "« $name » importée (${tracks.size} titres)"
         }
     }
 

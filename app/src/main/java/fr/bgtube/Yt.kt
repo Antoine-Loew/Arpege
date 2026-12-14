@@ -51,6 +51,8 @@ object Yt {
         thumb = thumbnails.maxByOrNull { it.height }?.url,
     )
 
+    fun fromItem(item: StreamInfoItem): Track = item.toTrack()
+
     suspend fun search(query: String, music: Boolean): List<Track> = withContext(Dispatchers.IO) {
         val service = ServiceList.YouTube
         val filter = if (music) "music_songs" else "videos"

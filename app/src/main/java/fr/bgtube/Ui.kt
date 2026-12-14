@@ -100,6 +100,9 @@ class UiState {
     var openPlaylist by mutableStateOf<String?>(null)
     var pickFor by mutableStateOf<Track?>(null)
     var notifOff by mutableStateOf(false)
+    var showImport by mutableStateOf(false)
+    var importStatus by mutableStateOf<String?>(null)
+    var importFraction by mutableStateOf<Float?>(null)
 
     var player by mutableStateOf<Player?>(null)
     var current by mutableStateOf<Track?>(null)
@@ -118,6 +121,8 @@ class Actions(
     val refreshRecos: () -> Unit,
     val ensureRecos: () -> Unit,
     val openNotifSettings: () -> Unit,
+    val pickImportFile: () -> Unit,
+    val importLink: (String) -> Unit,
 )
 
 // ============================================================================
@@ -174,6 +179,7 @@ fun AppRoot(ui: UiState, a: Actions) {
     }
 
     ui.pickFor?.let { t -> PlaylistPicker(t) { ui.pickFor = null } }
+    if (ui.showImport) ImportDialog(ui, a)
 }
 
 @Composable
@@ -501,10 +507,49 @@ fun LibraryScreen(ui: UiState, a: Actions) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Ta bibliothèque", Modifier.weight(1f))
+                TextButton(onClick = { ui.showImport = true }) { Text("Importer") }
                 TextButton(onClick = { creating = true }) {
                     Icon(Icons.Filled.Add, null)
                     Spacer(Modifier.width(4.dp))
                     Text("Playlist")
+                }
+            }
+        }
+        ui.importStatus?.let { status ->
+            item {
+                Card(
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(status)
+                        Spacer(Modifier.height(8.dp))
+                        val f = ui.importFraction
+                        if (f != null) {
+                            LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
+        if (Library.playlists.size <= 1 && Library.likes.tracks.isEmpty() && ui.importStatus == null) {
+            item {
+                Card(
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .fillMaxWidth()
+                        .clickable { ui.showImport = true }
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("Récupère tes likes YouTube Music", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Importe-les une fois pour avoir tes sons ici et de meilleures recos dès le départ.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
         }
@@ -840,6 +885,60 @@ fun PlaylistPicker(t: Track, onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+    )
+}
+
+@Composable
+fun ImportDialog(ui: UiState, a: Actions) {
+    var link by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { ui.showImport = false },
+        title = { Text("Importer depuis YouTube Music") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Tes likes", fontWeight = FontWeight.Bold)
+                Text(
+                    "Ils sont privés : le plus simple est l'export officiel de Google (Takeout).\n" +
+                        "1. Va sur takeout.google.com → « Tout désélectionner »\n" +
+                        "2. Coche « YouTube et YouTube Music », puis dans « Toutes les données YouTube incluses » " +
+                        "ne garde que « playlists »\n" +
+                        "3. Crée l'export : tu reçois un mail avec un .zip (quelques minutes)\n" +
+                        "4. Télécharge-le et choisis-le ici (le .zip directement, ou juste le .csv des likes)",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Tes likes vont dans « Titres likés », tes autres playlists sont recréées.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Button(onClick = a.pickImportFile, modifier = Modifier.padding(top = 8.dp)) {
+                    Text("Choisir le fichier Takeout")
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+
+                Text("Une playlist publique", fontWeight = FontWeight.Bold)
+                Text(
+                    "Colle le lien d'une playlist publique ou non répertoriée (YouTube ou YouTube Music).",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = { link = it },
+                    singleLine = true,
+                    placeholder = { Text("https://music.youtube.com/playlist?list=…") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                )
+                TextButton(
+                    onClick = { a.importLink(link) },
+                    enabled = link.contains("list="),
+                ) { Text("Importer la playlist") }
+            }
+        },
+        confirmButton = { TextButton(onClick = { ui.showImport = false }) { Text("Fermer") } },
     )
 }
 
