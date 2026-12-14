@@ -35,7 +35,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "8.14.3"
 
       - name: Dernière version de NewPipeExtractor
         id: npe

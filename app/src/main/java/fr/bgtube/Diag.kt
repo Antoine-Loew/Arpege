@@ -86,7 +86,10 @@ object Diag {
         ApplicationExitInfo.REASON_USER_REQUESTED -> "arrêtée par l'utilisateur"
         ApplicationExitInfo.REASON_USER_STOPPED -> "forcée à l'arrêt"
         ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "dépendance arrêtée"
-        ApplicationExitInfo.REASON_OTHER -> "autre (souvent : économie de batterie)"
+        ApplicationExitInfo.REASON_OTHER -> "autre (souvent : gestion mémoire/batterie du fabricant)"
+        14 -> "gelée par le système (inactive)"
+        15 -> "état de l'app modifié"
+        16 -> "mise à jour de l'app"
         else -> "raison $r"
     }
 
@@ -158,6 +161,19 @@ object Diag {
     private fun appendExits(ctx: Context, sb: StringBuilder) {
         val ex = exits(ctx)
         if (ex.isEmpty()) sb.append("(aucun)\n") else ex.forEach { sb.append(describe(it)).append('\n') }
+        // Plantage natif : Android garde une « pierre tombale » (format binaire) ; on en extrait le lisible
+        ex.firstOrNull { it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE }?.let { crash ->
+            runCatching {
+                val bytes = crash.traceInputStream?.use { Importer.readLimited(it, 4 * 1024 * 1024) } ?: return@runCatching
+                val strings = Regex("[\\x20-\\x7E]{5,}").findAll(String(bytes, Charsets.ISO_8859_1)).map { it.value }
+                val useful = strings.filter { s ->
+                    ".so" in s || "signal" in s.lowercase() || "abort" in s.lowercase() || "SIG" in s ||
+                        "fr.bgtube" in s || "Java_" in s || "art::" in s || "Exception" in s
+                }.distinct().take(45).toList()
+                sb.append("\n--- Trace du dernier plantage natif (extrait) ---\n")
+                sb.append(useful.joinToString("\n")).append('\n')
+            }
+        }
         ex.firstOrNull { it.reason == ApplicationExitInfo.REASON_ANR }?.let { anr ->
             runCatching {
                 anr.traceInputStream?.bufferedReader()?.useLines { l ->
