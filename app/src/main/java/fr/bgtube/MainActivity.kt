@@ -160,7 +160,15 @@ class MainActivity : ComponentActivity() {
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
         controllerFuture.addListener({
-            val c = controllerFuture.get()
+            // L'écran a pu être fermé / recréé avant la connexion au lecteur (rotation, retour rapide…) :
+            // la connexion est alors annulée, ce n'est pas une erreur. (Plantage trouvé par le banc de stimuli.)
+            if (controllerFuture.isCancelled || isDestroyed) return@addListener
+            val c = try {
+                controllerFuture.get()
+            } catch (e: Exception) {
+                Diag.log("ui", "connexion au lecteur impossible : ${e.javaClass.simpleName}")
+                return@addListener
+            }
             c.addListener(listener)
             ui.player = c
             sync(c)

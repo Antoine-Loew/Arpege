@@ -20,7 +20,8 @@ OUT = "stress"
 APK = sys.argv[1] if len(sys.argv) > 1 else "Arpege.apk"
 os.makedirs(OUT, exist_ok=True)
 
-results = []          # (nom, ok, détail)
+results = []          # (nom, ok, détail) ; ok = True / False / None (problème d'environnement)
+logs = []             # logcat accumulé, morceau par morceau
 crash_seen = 0        # taille du buffer crash déjà analysée
 shots = 0
 
@@ -67,9 +68,11 @@ def nerves(label):
         crash_seen = len(crash)
         if PKG in new:
             problems.append("PLANTAGE :\n```\n" + "\n".join(new.strip().splitlines()[:40]) + "\n```")
-    anr = adb("logcat", "-d", "-s", "ActivityManager:E")
-    if f"ANR in {PKG}" in anr and f"ANR in {PKG}" not in getattr(nerves, "anr_seen", ""):
-        nerves.anr_seen = anr
+    chunk = adb("logcat", "-d", "-v", "time", timeout=120)
+    adb("logcat", "-c")
+    logs.append(f"\n===== après : {label} =====\n" + chunk)
+    nerves.blocked = ("SignInConfirmNotBot" in chunk) or ("LOGIN_REQUIRED" in chunk)
+    if f"ANR in {PKG}" in chunk:
         problems.append("GEL (ANR) détecté")
     return problems
 
@@ -143,9 +146,12 @@ def step(name, action, expect=None, wait=2):
     if probs:
         ok = False
         detail = (detail + "\n" if detail else "") + "\n".join(probs)
+    elif not ok and getattr(nerves, "blocked", False):
+        ok = None  # pas un bug de l'app : YouTube refuse l'IP du serveur de test
+        detail = "YouTube bloque l'IP du serveur de test (anti-robot) — " + detail
     st, title = player_state()
     results.append((name, ok, detail, f"{st} {('— ' + title) if title else ''}".strip()))
-    print(("OK  " if ok else "KO  ") + name + " | " + st + " | " + detail.replace("\n", " ")[:200], flush=True)
+    print({True: "OK  ", False: "KO  ", None: "ENV "}[ok] + name + " | " + st + " | " + detail.replace("\n", " ")[:200], flush=True)
     return ok
 
 
@@ -267,7 +273,7 @@ step("Rotation paysage / portrait x3", lambda: [
      sh("settings put system user_rotation 0"), time.sleep(2)) for _ in range(3)], wait=2)
 step("Changement d'onglet rapide x15", lambda: [tap_text(t) for t in ["Accueil", "Recherche", "Bibliothèque"] * 5], wait=2)
 step("Bibliothèque → Rapport de diagnostic", lambda: (tap_text("Bibliothèque"), time.sleep(2),
-     [sh("input swipe 500 1500 500 500 300") for _ in range(3)], time.sleep(1), tap_text("Rapport")),
+     [sh("input swipe 540 1000 540 300 300") for _ in range(4)], time.sleep(1), tap_text("Rapport")),
      expect_visible("Rapport de diagnostic"), wait=3)
 screenshot("rapport")
 sh("input keyevent 4")
@@ -310,25 +316,26 @@ for seed in (7, 42):
 screenshot("apres-singe")
 
 # ======================================================================================
-with open(f"{OUT}/logcat.txt", "w") as f:
-    f.write(adb("logcat", "-d", "-v", "time", "AndroidRuntime:E", "ActivityManager:W", "MediaSessionService:W",
-                "ExoPlayerImplInternal:E", "*:F", "*:S", timeout=120))
+nerves("fin")
+full = "".join(logs)
 with open(f"{OUT}/logcat-app.txt", "w") as f:
-    full = adb("logcat", "-d", "-v", "time", timeout=120)
-    p = pid()
-    f.write("\n".join(l for l in full.splitlines() if PKG in l or (p and f"({p})" in l) or "ExoPlayer" in l)[-200000:])
+    keep = ("=====", PKG, "ExoPlayer", "AndroidRuntime", "ANR in", "Caused by")
+    f.write("\n".join(l for l in full.splitlines() if any(k in l for k in keep))[-300000:])
 with open(f"{OUT}/exit-info.txt", "w") as f:
     f.write(sh(f"dumpsys activity exit-info {PKG}")[:60000])
 
-ok = sum(1 for r in results if r[1])
+ok = sum(1 for r in results if r[1] is True)
+env = sum(1 for r in results if r[1] is None)
+ko = sum(1 for r in results if r[1] is False)
 with open(f"{OUT}/results.md", "w") as f:
-    f.write(f"# Banc de stimuli : {ok}/{len(results)} OK\n\n")
+    f.write(f"# Banc de stimuli : {ok} ✅ · {ko} ❌ · {env} ⚠️ (YouTube bloque le serveur de test)\n\n")
     f.write("| # | Stimulus | Résultat | Lecteur après | Détail |\n|---|---|---|---|---|\n")
     for i, (n, good, d, st) in enumerate(results, 1):
         short = d.split("\n")[0].replace("|", "/")[:120]
-        f.write(f"| {i} | {n} | {'✅' if good else '❌'} | {st.replace('|', '/')} | {short} |\n")
+        icon = {True: "✅", False: "❌", None: "⚠️"}[good]
+        f.write(f"| {i} | {n} | {icon} | {st.replace('|', '/')} | {short} |\n")
     f.write("\n## Détails des échecs\n\n")
     for n, good, d, st in results:
-        if not good:
+        if good is False:
             f.write(f"### {n}\n{d}\n\n")
 print(open(f"{OUT}/results.md").read())

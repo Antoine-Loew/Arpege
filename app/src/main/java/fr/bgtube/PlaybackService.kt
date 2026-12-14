@@ -39,7 +39,10 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 
 /** Erreur définitive (vidéo indisponible, aucun flux…) : inutile de réessayer en boucle. */
-class FatalPlaybackIOException(msg: String, cause: Throwable? = null) : IOException(msg, cause)
+open class FatalPlaybackIOException(msg: String, cause: Throwable? = null) : IOException(msg, cause)
+
+/** YouTube bloque temporairement ce réseau (vérification anti-robot / trop de requêtes). */
+class YouTubeBlockedException(msg: String, cause: Throwable? = null) : FatalPlaybackIOException(msg, cause)
 
 /**
  * Pertes de réseau : on réessaie longtemps (≈ 15 min, toutes les 5 s) au lieu d'abandonner au bout de
@@ -223,12 +226,22 @@ class PlaybackService : MediaSessionService() {
         } catch (e: IOException) {
             throw e
         } catch (e: Exception) {
-            // Une erreur réseau enveloppée reste « réseau » (on réessaie) ; le reste est définitif
-            val network = generateSequence<Throwable>(e) { it.cause }.any { it is IOException }
+            // Blocage anti-robot de YouTube : temporaire. Erreur réseau enveloppée : on réessaie.
+            // Le reste (vidéo supprimée, bloquée dans le pays…) est définitif pour ce titre.
+            val chain = generateSequence<Throwable>(e) { it.cause }.toList()
             val msg = e.message ?: e.javaClass.simpleName
-            throw if (network) IOException(msg, e) else FatalPlaybackIOException(msg, e)
+            throw when {
+                chain.any { it.javaClass.simpleName in BLOCK_ERRORS } -> YouTubeBlockedException(msg, e)
+                chain.any { it is IOException } -> IOException(msg, e)
+                else -> FatalPlaybackIOException(msg, e)
+            }
         }
         return spec.withUri(Uri.parse(stream))
+    }
+
+    private companion object {
+        // Noms (et pas classes) pour rester compatible avec toutes les versions de NewPipeExtractor
+        val BLOCK_ERRORS = setOf("SignInConfirmNotBotException", "ReCaptchaException")
     }
 
     /** Lecture auto : quand on arrive au dernier titre de la file, on ajoute un son similaire. */
@@ -287,6 +300,20 @@ class PlaybackService : MediaSessionService() {
 
         val id = item?.mediaId ?: return
 
+        // YouTube bloque ce réseau pour un moment : inutile de faire défiler la file, on patiente
+        if (generateSequence<Throwable>(error) { it.cause }.any { it is YouTubeBlockedException }) {
+            ErrorLog.last = "YouTube bloque temporairement les lectures depuis ce réseau. " +
+                "Nouvel essai automatique dans 1 min (ou change de réseau, Wi-Fi ↔ 4G)."
+            Diag.log("erreur", "YouTube bloque ce réseau (anti-robot) : nouvel essai dans 1 min")
+            main.postDelayed({
+                if (player.playerError != null) {
+                    Yt.invalidate(id)
+                    player.prepare()
+                }
+            }, 60_000)
+            return
+        }
+
         // 1re fois : nouvelle tentative avec un lien tout neuf (un refus de YouTube est parfois passager)
         if (retried.add(id)) {
             Diag.log("player", "nouvelle tentative avec un lien neuf")
@@ -311,12 +338,10 @@ class PlaybackService : MediaSessionService() {
             Diag.log("player", "5 titres illisibles d'affilée : arrêt (réseau ou YouTube bloque ?)")
             return
         }
-        Diag.log("player", "titre illisible (${id.substringAfter("v=")}) : retiré, on enchaîne")
-        val index = player.currentMediaItemIndex
+        Diag.log("player", "titre illisible (${id.substringAfter("v=")}) : on passe au suivant")
         val others = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.filter { it != id }
-        val hadNext = player.hasNextMediaItem()
-        player.removeMediaItem(index)
-        if (hadNext && player.mediaItemCount > 0) {
+        if (player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
             player.prepare()
             player.play()
             return
