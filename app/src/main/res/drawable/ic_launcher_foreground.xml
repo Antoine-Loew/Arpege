@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- « A » dessiné par un arpège : des notes qui montent puis redescendent, une vraie note au sommet. -->
+<!-- « A » dessiné par un arpège : des notes qui montent puis redescendent, une vraie note au sommet (sans barre). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.66" android:scaleY="0.66" android:translateY="4.3">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.74" android:scaleY="0.74" android:translateY="4.8">
         <path android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.28" android:strokeWidth="2.5" android:strokeLineJoin="round" android:pathData="M30,80 L54,30 L78,80" />
         <group android:rotation="-22" android:pivotX="30" android:pivotY="80">
             <path android:fillColor="#FFFFFFFF" android:pathData="M24,80 a6,4.6 0 1,0 12,0 a6,4.6 0 1,0 -12,0 z" />
@@ -24,6 +24,5 @@
         </group>
         <path android:strokeColor="#FFFFD166" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M61.6,28.5 V12" />
         <path android:strokeColor="#FFFFD166" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M61.6,12 C66,14 70,17 68,24" />
-        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M45,67 H63" />
     </group>
 </vector>

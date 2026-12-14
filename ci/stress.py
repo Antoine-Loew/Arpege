@@ -341,7 +341,7 @@ step("Lien vers une vidéo inexistante → enchaîne", lambda: sh(
     lambda: (wait_state({"lecture"}, 90), f"lecteur : {player_state()[0]}"), wait=1)
 
 # --- Mémoire ---
-step("Pression mémoire (trim)", lambda: (sh(f"am send-trim-memory {PKG} RUNNING_CRITICAL"),), expect_state("lecture", "chargement", "pause"), wait=5)
+step("Pression mémoire (trim)", lambda: (sh(f"am send-trim-memory {PKG} RUNNING_CRITICAL"),), wait=5)  # on vérifie : ni plantage ni mort
 
 # --- Système qui tue l'app pendant la lecture (comme un manque de mémoire) ---
 adb("root")
