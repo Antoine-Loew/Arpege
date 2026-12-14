@@ -84,6 +84,24 @@ par-dessus (tes playlists et ton historique sont gardés).
   via le même client HTTP que l'extraction (les liens YouTube sont liés à l'IP qui les demande)
 - Requêtes vers les serveurs vidéo faites comme NewPipe (POST, User-Agent du client visionOS)
 
+## Fiabilité : « terminaisons nerveuses » et banc de stimuli
+
+**Dans l'app** (Bibliothèque → Diagnostic → Rapport) : un journal des événements (lecture, erreurs, réseau
+perdu/retrouvé, service démarré/arrêté…), la trace des plantages, et les raisons d'arrêt officielles
+d'Android (plantage, gel, mémoire, tuée par le système pendant la lecture…). Si l'app s'est arrêtée de façon
+anormale, une carte le signale au lancement suivant. Tout reste sur le téléphone ; le rapport peut être
+copié / partagé pour signaler un bug.
+
+**Banc de stimuli** (`ci/stress.py`, workflow *Banc de stimuli*) : après chaque version, l'APK publié est
+installé sur un vrai Android 14 (émulateur) et soumis à une série de stimuli, en vérifiant après chacun
+qu'il n'y a ni plantage, ni gel, ni processus mort, et que le lecteur est dans l'état attendu :
+démarrage à froid, recherche, lecture, lien partagé, touches média (casque/Bluetooth), boutons du lecteur,
+arrière-plan, écran éteint, mode Doze, coupures réseau longues et « réseau qui clignote », rotation,
+changements d'onglets en rafale, lien vers une vidéo inexistante, pression mémoire, app tuée brutalement
+pendant la lecture, et 3 000 touches au hasard (« singe »). Résultats, captures d'écran et logs : branche
+`stress-report`. Les serveurs de test étant parfois bloqués par YouTube (anti-robot), ces cas sont signalés
+à part (⚠️) et ne comptent pas comme des bugs.
+
 ## Sécurité
 
 - **Signature** : l'APK publié est signé par GitHub Actions avec une clé privée stockée dans les
