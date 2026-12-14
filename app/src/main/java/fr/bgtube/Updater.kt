@@ -57,8 +57,9 @@ object Updater {
             val version = Regex("""v0\.(\d+)""").find(name)?.groupValues?.get(1)?.toIntOrNull()
                 ?: return@use null
             val assets = o.optJSONArray("assets") ?: return@use null
-            val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
-                .firstOrNull { it.optString("name").endsWith(".apk") } ?: return@use null
+            val list = (0 until assets.length()).map { assets.getJSONObject(it) }
+            val apk = list.firstOrNull { it.optString("name") == "Arpege.apk" }
+                ?: list.firstOrNull { it.optString("name").endsWith(".apk") } ?: return@use null
             Release(
                 version = version,
                 name = name,

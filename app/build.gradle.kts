@@ -27,7 +27,10 @@ android {
         // L'APK publié est une version "release" (non débogable). Il est signé par la CI
         // avec la clé privée stockée dans les secrets GitHub, jamais dans le repo.
         release {
-            isMinifyEnabled = false
+            // Réduction du code et des ressources inutilisés (APK beaucoup plus léger)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
