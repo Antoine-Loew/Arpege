@@ -6,6 +6,10 @@ on:
     workflows: ["Build APK"]
     types: [completed]
   workflow_dispatch:
+  # Modifier le banc lui-même le relance (sur l'APK déjà publié)
+  push:
+    branches: [main]
+    paths: ["ci/**", ".github/workflows/stress.yml"]
 
 permissions:
   contents: write
@@ -16,7 +20,7 @@ concurrency:
 
 jobs:
   stress:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -35,6 +39,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
+          profile: pixel_6
           target: google_apis
           arch: x86_64
           ram-size: 3072M

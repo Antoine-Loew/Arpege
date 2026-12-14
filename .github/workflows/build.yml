@@ -3,6 +3,8 @@ name: Build APK
 on:
   push:
     branches: [main]
+    # Le banc de tests et la doc ne changent pas l'app : pas de nouvelle version pour eux
+    paths-ignore: ["ci/**", ".github/workflows/stress.yml", "README.md"]
   workflow_dispatch:
   # Rebuild chaque lundi avec la dernière version de NewPipeExtractor
   # (YouTube change souvent des trucs, ça garde l'app fonctionnelle)

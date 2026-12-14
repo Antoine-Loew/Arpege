@@ -87,7 +87,9 @@ def screenshot(name):
 
 
 def ui():
-    sh("uiautomator dump /sdcard/ui.xml", timeout=60)
+    out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", timeout=60)
+    if "ERROR" in out or "idle" in out:
+        return None
     xml = sh("cat /sdcard/ui.xml")
     s = xml.find("<?xml")
     try:
@@ -112,13 +114,38 @@ def tap(attrib):
     sh(f"input tap {x} {y}")
 
 
-def tap_text(text, contains=False):
+def ui_stable():
+    """uiautomator ne sait pas lire un écran qui bouge sans arrêt (barre de progression) :
+    on met la musique en pause le temps de la lecture de l'écran."""
     root = ui()
+    if root is None:
+        sh("input keyevent 127")
+        time.sleep(1.5)
+        root = ui()
+        ui_stable.paused = True
+    return root
+
+
+def resume_if_paused():
+    if getattr(ui_stable, "paused", False):
+        sh("input keyevent 126")
+        ui_stable.paused = False
+
+
+def screen_size():
+    m = re.search(r"(\d+)x(\d+)", sh("wm size"))
+    return (int(m.group(1)), int(m.group(2))) if m else (1080, 2400)
+
+
+def tap_text(text, contains=False):
+    root = ui_stable()
     found = nodes(root, lambda a: (text in a.get("text", "")) if contains else a.get("text") == text)
     found += nodes(root, lambda a: (text in a.get("content-desc", "")) if contains else a.get("content-desc") == text)
     if not found:
+        resume_if_paused()
         return False
     tap(found[0])
+    resume_if_paused()
     return True
 
 
@@ -173,8 +200,9 @@ def wait_state(wanted, timeout):
 
 def expect_visible(text, contains=True):
     def f():
-        root = ui()
+        root = ui_stable()
         n = nodes(root, lambda a: (text in a.get("text", "") or text in a.get("content-desc", "")))
+        resume_if_paused()
         return bool(n), ("visible : " if n else "introuvable : ") + text
     return f
 
@@ -212,8 +240,9 @@ def play_first_result():
     opts = nodes(ui(), lambda a: a.get("content-desc") == "Options")
     if not opts:
         return False
+    x1 = int(re.findall(r"\d+", opts[0]["bounds"])[0])
     x, y = center(opts[0]["bounds"])
-    sh(f"input tap 300 {y}")
+    sh(f"input tap {x1 // 3} {y}")  # sur le titre, pas sur le bouton ⋮
     return True
 sh("input keyevent 111")  # Échap : ferme le clavier s'il est resté ouvert
 time.sleep(1)
@@ -243,7 +272,8 @@ step("Touche précédent (x2)", lambda: (sh("input keyevent 88"), time.sleep(1),
 sh(f"am start -n {ACT}")
 time.sleep(2)
 step("Titre visible dans le mini-lecteur", lambda: True,
-     lambda: (lambda t: (bool(t) and bool(nodes(ui(), lambda a: t[:12] in a.get("text", ""))), f"titre attendu : {t[:40]}"))(player_state()[1].split(",")[0]), wait=1)
+     lambda: (lambda t, root: (resume_if_paused() or (bool(t) and bool(nodes(root, lambda a: t[:12] in a.get("text", "")))),
+                              f"titre attendu : {t[:40]}"))(player_state()[1].split(",")[0], ui_stable()), wait=1)
 step("Bouton ⏭ du mini-lecteur", lambda: tap_text("Suivant"), lambda: (wait_state({"lecture"}, 40), f"lecteur : {player_state()[0]}"), wait=2)
 step("Bouton ⏮ du mini-lecteur (x2)", lambda: (tap_text("Précédent"), time.sleep(1), tap_text("Précédent")),
      lambda: (wait_state({"lecture"}, 40), f"lecteur : {player_state()[0]}"), wait=2)
@@ -273,7 +303,8 @@ step("Rotation paysage / portrait x3", lambda: [
      sh("settings put system user_rotation 0"), time.sleep(2)) for _ in range(3)], wait=2)
 step("Changement d'onglet rapide x15", lambda: [tap_text(t) for t in ["Accueil", "Recherche", "Bibliothèque"] * 5], wait=2)
 step("Bibliothèque → Rapport de diagnostic", lambda: (tap_text("Bibliothèque"), time.sleep(2),
-     [sh("input swipe 540 1000 540 300 300") for _ in range(4)], time.sleep(1), tap_text("Rapport")),
+     [sh("input swipe {0} {1} {0} {2} 300".format(screen_size()[0] // 2, screen_size()[1] // 2, screen_size()[1] // 6))
+      for _ in range(4)], time.sleep(1), tap_text("Rapport")),
      expect_visible("Rapport de diagnostic"), wait=3)
 screenshot("rapport")
 sh("input keyevent 4")
