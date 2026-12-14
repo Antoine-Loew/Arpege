@@ -27,7 +27,10 @@ object Library {
         private set
     var autoplay by mutableStateOf(true)
         private set
-    var dataSaver by mutableStateOf(true)
+    /** Qualité audio hors Wi-Fi : 0 = éco (~70 kb/s), 1 = normale (~128 kb/s), 2 = max (~160 kb/s). */
+    var mobileQuality by mutableStateOf(1)
+        private set
+    var cacheMb by mutableStateOf(500)
         private set
 
     val likes: Playlist
@@ -122,8 +125,13 @@ object Library {
         save()
     }
 
-    fun updateDataSaver(on: Boolean) {
-        dataSaver = on
+    fun updateMobileQuality(q: Int) {
+        mobileQuality = q.coerceIn(0, 2)
+        save()
+    }
+
+    fun updateCacheMb(mb: Int) {
+        cacheMb = mb
         save()
     }
 
@@ -139,14 +147,16 @@ object Library {
         if (!f.exists()) return
         val data = parse(f.readText())
         autoplay = data.autoplay
-        dataSaver = data.dataSaver
+        mobileQuality = data.mobileQuality
+        cacheMb = data.cacheMb
         playlists = data.playlists
         stats = data.stats
     }
 
     private class Data(
         val autoplay: Boolean,
-        val dataSaver: Boolean,
+        val mobileQuality: Int,
+        val cacheMb: Int,
         val playlists: List<Playlist>,
         val stats: Map<String, PlayStat>,
     )
@@ -169,7 +179,13 @@ object Library {
             val s = st.getJSONObject(i)
             PlayStat(Track.fromJson(s.getJSONObject("track")), s.getInt("count"), s.getLong("last"))
         }.associateBy { it.track.url }
-        return Data(o.optBoolean("autoplay", true), o.optBoolean("dataSaver", true), playlists, stats)
+        return Data(
+            autoplay = o.optBoolean("autoplay", true),
+            mobileQuality = o.optInt("mobileQuality", 1),
+            cacheMb = o.optInt("cacheMb", 500),
+            playlists = playlists,
+            stats = stats,
+        )
     }
 
     /** Tout le contenu perso au format JSON (sert aussi de fichier de sauvegarde). */
@@ -210,7 +226,8 @@ object Library {
     private fun toJson(): JSONObject {
         return JSONObject()
             .put("autoplay", autoplay)
-            .put("dataSaver", dataSaver)
+            .put("mobileQuality", mobileQuality)
+            .put("cacheMb", cacheMb)
             .put("playlists", JSONArray().apply {
                 playlists.forEach { p ->
                     put(

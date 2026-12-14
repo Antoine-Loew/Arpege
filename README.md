@@ -1,4 +1,4 @@
-# Arpège 🌙
+# Arpège 🎵
 
 Je voulais juste une app pour écouter YouTube et YouTube Music **en arrière-plan, tranquille** :
 écran éteint, en changeant d'app.

@@ -80,12 +80,15 @@ object Yt {
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
         val original = streams.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
             .ifEmpty { streams }
-        // Économie de données en 4G/5G : ~70 kb/s (Opus, très correct à l'oreille) au lieu de ~160 kb/s
-        val audio = (if (Library.dataSaver && Net.isMetered()) {
-            original.minByOrNull { kotlin.math.abs(it.averageBitrate - 70) }
-        } else {
-            original.maxByOrNull { it.averageBitrate }
-        }) ?: throw IOException("Aucun flux audio pour cette vidéo")
+        // En Wi-Fi : meilleure qualité. En 4G/5G : selon le réglage (éco ~70, normale ~128, max ~160 kb/s).
+        val best = original.maxByOrNull { it.averageBitrate }
+        val audio = (if (Net.isMetered()) {
+            when (Library.mobileQuality) {
+                0 -> original.minByOrNull { kotlin.math.abs(it.averageBitrate - 70) }
+                1 -> original.filter { it.averageBitrate in 1..135 }.maxByOrNull { it.averageBitrate } ?: best
+                else -> best
+            }
+        } else best) ?: throw IOException("Aucun flux audio pour cette vidéo")
 
         val entry = Entry(
             time = System.currentTimeMillis(),

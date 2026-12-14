@@ -3,6 +3,7 @@ package fr.bgtube
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -129,6 +130,7 @@ class Actions(
     val discover: () -> Unit,
     val next: () -> Unit,
     val cacheSize: () -> Long,
+    val setCacheMb: (Int) -> Unit,
     val clearCache: () -> Unit,
     val previous: () -> Unit,
     val backup: () -> Unit,
@@ -611,21 +613,22 @@ fun LibraryScreen(ui: UiState, a: Actions) {
         }
         item { SectionTitle("Données mobiles") }
         item {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Économie de données en 4G/5G")
-                    Text(
-                        "Hors Wi-Fi, audio en ~70 kb/s au lieu de ~160 kb/s (environ 2 fois moins de data)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text("Qualité audio en 4G/5G")
+                Text(
+                    "En Wi-Fi c'est toujours la meilleure qualité. ~1 Mo par minute en Max, ~0,5 Mo en Éco.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Éco ~70 kb/s", "Normale ~128", "Max ~160").forEachIndexed { i, label ->
+                        FilterChip(
+                            selected = Library.mobileQuality == i,
+                            onClick = { Library.updateMobileQuality(i) },
+                            label = { Text(label) },
+                        )
+                    }
                 }
-                Switch(checked = Library.dataSaver, onCheckedChange = { Library.updateDataSaver(it) })
             }
         }
         item {
@@ -643,7 +646,10 @@ fun LibraryScreen(ui: UiState, a: Actions) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Cache audio : " + if (size < 0) "…" else "%.0f Mo".format(size / 1_048_576.0) + " / 1 Go")
+                    Text(
+                        "Cache audio : " + (if (size < 0) "…" else "%.0f Mo".format(size / 1_048_576.0)) +
+                            " / " + cacheLabel(Library.cacheMb)
+                    )
                     Text(
                         "Les sons déjà écoutés (boucle, playlists, historique) sont relus sans réseau",
                         style = MaterialTheme.typography.bodySmall,
@@ -651,6 +657,20 @@ fun LibraryScreen(ui: UiState, a: Actions) {
                     )
                 }
                 TextButton(onClick = a.clearCache) { Text("Vider") }
+            }
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AudioCache.SIZES_MB.forEach { mb ->
+                    FilterChip(
+                        selected = Library.cacheMb == mb,
+                        onClick = { a.setCacheMb(mb) },
+                        label = { Text(cacheLabel(mb)) },
+                    )
+                }
             }
         }
         item { SectionTitle("Tes données") }
@@ -1185,6 +1205,8 @@ fun MiniPlayer(ui: UiState, a: Actions) {
         }
     }
 }
+
+fun cacheLabel(mb: Int) = if (mb >= 1000) "${mb / 1000} Go" else "$mb Mo"
 
 fun formatDuration(sec: Long): String {
     if (sec <= 0) return ""

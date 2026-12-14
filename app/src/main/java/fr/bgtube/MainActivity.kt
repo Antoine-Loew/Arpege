@@ -99,6 +99,10 @@ class MainActivity : ComponentActivity() {
             discover = ::discover,
             next = ::skipNext,
             cacheSize = { AudioCache.sizeBytes(this) },
+            setCacheMb = { mb ->
+                Library.updateCacheMb(mb)
+                lifecycleScope.launch(Dispatchers.IO) { AudioCache.setMaxMb(this@MainActivity, mb) }
+            },
             clearCache = {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) { AudioCache.clear(this@MainActivity) }
