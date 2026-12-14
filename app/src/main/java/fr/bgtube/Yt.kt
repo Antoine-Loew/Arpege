@@ -14,7 +14,10 @@ import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.io.File
 import java.io.IOException
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 object Yt {
@@ -73,15 +76,16 @@ object Yt {
         cache[k]?.let { if (System.currentTimeMillis() - it.time < CACHE_MS) return it }
 
         val info = StreamInfo.getInfo(ServiceList.YouTube, k)
-        val audio = info.audioStreams
+        val streams = info.audioStreams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-            .sortedWith(
-                compareByDescending<AudioStream> {
-                    it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL
-                }.thenByDescending { it.averageBitrate }
-            )
-            .firstOrNull()
-            ?: throw IOException("Aucun flux audio pour cette vidéo")
+        val original = streams.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
+            .ifEmpty { streams }
+        // Économie de données en 4G/5G : ~70 kb/s (Opus, très correct à l'oreille) au lieu de ~160 kb/s
+        val audio = (if (Library.dataSaver && Net.isMetered()) {
+            original.minByOrNull { kotlin.math.abs(it.averageBitrate - 70) }
+        } else {
+            original.maxByOrNull { it.averageBitrate }
+        }) ?: throw IOException("Aucun flux audio pour cette vidéo")
 
         val entry = Entry(
             time = System.currentTimeMillis(),
@@ -94,7 +98,50 @@ object Yt {
             tags = runCatching { info.tags.orEmpty() }.getOrDefault(emptyList()),
         )
         cache[k] = entry
+        relatedMem[k] = entry.related to entry.tags
+        saveRelated(k, entry.related, entry.tags)
         return entry
+    }
+
+    // ---- Cache disque des titres similaires (3 jours) : les recos ne retéléchargent pas tout ----
+
+    private const val RELATED_TTL_MS = 3L * 24 * 60 * 60 * 1000
+    private val relatedMem = ConcurrentHashMap<String, Pair<List<Track>, List<String>>>()
+
+    private fun relatedFile(k: String): File {
+        val id = idRegex.find(k)?.groupValues?.get(1) ?: Integer.toHexString(k.hashCode())
+        return File(App.ctx.cacheDir, "related/$id.json")
+    }
+
+    private fun saveRelated(k: String, related: List<Track>, tags: List<String>) = runCatching {
+        val f = relatedFile(k)
+        f.parentFile?.mkdirs()
+        f.writeText(
+            JSONObject()
+                .put("time", System.currentTimeMillis())
+                .put("tags", JSONArray(tags))
+                .put("related", JSONArray().apply { related.forEach { put(it.toJson()) } })
+                .toString()
+        )
+    }
+
+    private fun loadRelatedFromDisk(k: String): Pair<List<Track>, List<String>>? = runCatching {
+        val f = relatedFile(k)
+        if (!f.exists()) return null
+        val o = JSONObject(f.readText())
+        if (System.currentTimeMillis() - o.getLong("time") > RELATED_TTL_MS) return null
+        val rel = o.getJSONArray("related")
+        val tags = o.getJSONArray("tags")
+        (0 until rel.length()).map { Track.fromJson(rel.getJSONObject(it)) } to
+            (0 until tags.length()).map { tags.getString(it) }
+    }.getOrNull()
+
+    private fun relatedInfo(url: String): Pair<List<Track>, List<String>> {
+        val k = key(url)
+        relatedMem[k]?.let { return it }
+        loadRelatedFromDisk(k)?.let { relatedMem[k] = it; return it }
+        val e = load(url)
+        return e.related to e.tags
     }
 
     fun streamUrlBlocking(url: String): String = load(url).stream
@@ -102,10 +149,10 @@ object Yt {
     suspend fun track(url: String): Track = withContext(Dispatchers.IO) { load(url).track }
 
     /** Titres similaires proposés par YouTube pour ce morceau. */
-    suspend fun related(url: String): List<Track> = withContext(Dispatchers.IO) { load(url).related }
+    suspend fun related(url: String): List<Track> = withContext(Dispatchers.IO) { relatedInfo(url).first }
 
     /** Tags YouTube du morceau (servent à deviner le style musical). */
-    suspend fun tags(url: String): List<String> = withContext(Dispatchers.IO) { load(url).tags }
+    suspend fun tags(url: String): List<String> = withContext(Dispatchers.IO) { relatedInfo(url).second }
 
     fun invalidate(url: String) {
         cache.remove(key(url))
@@ -118,6 +165,7 @@ object Yt {
     fun mediaItem(t: Track): MediaItem = MediaItem.Builder()
         .setMediaId(t.url)
         .setUri(Uri.parse("bgtube://play?u=" + Uri.encode(t.url)))
+        .setCustomCacheKey(t.url) // clé de cache audio = le titre, stable
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(t.title)

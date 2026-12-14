@@ -27,6 +27,8 @@ object Library {
         private set
     var autoplay by mutableStateOf(true)
         private set
+    var dataSaver by mutableStateOf(true)
+        private set
 
     val likes: Playlist
         get() = playlists.firstOrNull { it.id == LIKES } ?: Playlist(LIKES, "Titres likés", emptyList())
@@ -120,6 +122,11 @@ object Library {
         save()
     }
 
+    fun updateDataSaver(on: Boolean) {
+        dataSaver = on
+        save()
+    }
+
     fun updateAutoplay(on: Boolean) {
         autoplay = on
         save()
@@ -132,11 +139,17 @@ object Library {
         if (!f.exists()) return
         val data = parse(f.readText())
         autoplay = data.autoplay
+        dataSaver = data.dataSaver
         playlists = data.playlists
         stats = data.stats
     }
 
-    private class Data(val autoplay: Boolean, val playlists: List<Playlist>, val stats: Map<String, PlayStat>)
+    private class Data(
+        val autoplay: Boolean,
+        val dataSaver: Boolean,
+        val playlists: List<Playlist>,
+        val stats: Map<String, PlayStat>,
+    )
 
     private fun parse(text: String): Data {
         val o = JSONObject(text)
@@ -156,7 +169,7 @@ object Library {
             val s = st.getJSONObject(i)
             PlayStat(Track.fromJson(s.getJSONObject("track")), s.getInt("count"), s.getLong("last"))
         }.associateBy { it.track.url }
-        return Data(o.optBoolean("autoplay", true), playlists, stats)
+        return Data(o.optBoolean("autoplay", true), o.optBoolean("dataSaver", true), playlists, stats)
     }
 
     /** Tout le contenu perso au format JSON (sert aussi de fichier de sauvegarde). */
@@ -197,6 +210,7 @@ object Library {
     private fun toJson(): JSONObject {
         return JSONObject()
             .put("autoplay", autoplay)
+            .put("dataSaver", dataSaver)
             .put("playlists", JSONArray().apply {
                 playlists.forEach { p ->
                     put(

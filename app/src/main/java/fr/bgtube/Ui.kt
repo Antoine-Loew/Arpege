@@ -74,7 +74,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 const val HISTORY = "__history"
 
@@ -126,6 +128,8 @@ class Actions(
     val pickImportFile: () -> Unit,
     val discover: () -> Unit,
     val next: () -> Unit,
+    val cacheSize: () -> Long,
+    val clearCache: () -> Unit,
     val previous: () -> Unit,
     val backup: () -> Unit,
     val restore: () -> Unit,
@@ -604,6 +608,50 @@ fun LibraryScreen(ui: UiState, a: Actions) {
                 subtitle = "${Library.stats.size} titres écoutés",
                 thumb = null,
             ) { ui.openPlaylist = HISTORY }
+        }
+        item { SectionTitle("Données mobiles") }
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Économie de données en 4G/5G")
+                    Text(
+                        "Hors Wi-Fi, audio en ~70 kb/s au lieu de ~160 kb/s (environ 2 fois moins de data)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = Library.dataSaver, onCheckedChange = { Library.updateDataSaver(it) })
+            }
+        }
+        item {
+            var size by remember { mutableLongStateOf(-1L) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    size = withContext(Dispatchers.IO) { a.cacheSize() }
+                    delay(3000)
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Cache audio : " + if (size < 0) "…" else "%.0f Mo".format(size / 1_048_576.0) + " / 1 Go")
+                    Text(
+                        "Les sons déjà écoutés (boucle, playlists, historique) sont relus sans réseau",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = a.clearCache) { Text("Vider") }
+            }
         }
         item { SectionTitle("Tes données") }
         item {

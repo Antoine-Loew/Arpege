@@ -13,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -57,9 +58,15 @@ class PlaybackService : MediaSessionService() {
             }
         )
 
-        // Même client réseau que l'extraction (même IP), + résolution paresseuse des liens
+        // Réseau : même client que l'extraction (même IP) + résolution paresseuse des liens
         val http = OkHttpDataSource.Factory(OkDownloader.client)
-        val dataSource = ResolvingDataSource.Factory(http) { spec -> YtRequest.adapt(resolveLazy(spec)) }
+        val network = ResolvingDataSource.Factory(http) { spec -> YtRequest.adapt(resolveLazy(spec)) }
+        // Cache devant le réseau, indexé par titre (pas par lien de flux, qui change) :
+        // un son déjà téléchargé est relu depuis le téléphone, sans même redemander de lien à YouTube.
+        val dataSource = CacheDataSource.Factory()
+            .setCache(AudioCache.get(this))
+            .setUpstreamDataSourceFactory(network)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSource))

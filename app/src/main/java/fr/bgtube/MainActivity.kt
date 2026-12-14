@@ -98,6 +98,13 @@ class MainActivity : ComponentActivity() {
             },
             discover = ::discover,
             next = ::skipNext,
+            cacheSize = { AudioCache.sizeBytes(this) },
+            clearCache = {
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { AudioCache.clear(this@MainActivity) }
+                    toast("Cache vidé")
+                }
+            },
             previous = ::skipPrevious,
             backup = {
                 val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
