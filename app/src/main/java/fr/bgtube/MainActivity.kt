@@ -7,6 +7,8 @@ import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -92,6 +94,30 @@ class MainActivity : ComponentActivity() {
             refreshRecos = { loadRecos(force = true) },
             ensureRecos = { loadRecos(force = false) },
             openNotifSettings = ::openNotifSettings,
+            openReport = {
+                ui.report = Diag.report(this)
+                Diag.markSeen(this)
+                ui.problem = null
+            },
+            dismissProblem = {
+                Diag.markSeen(this)
+                ui.problem = null
+            },
+            copyReport = {
+                val cm = getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText("Rapport Arpège", ui.report ?: ""))
+                toast("Rapport copié")
+            },
+            shareReport = {
+                runCatching {
+                    startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, ui.report ?: ""),
+                            "Partager le rapport",
+                        )
+                    )
+                }
+            },
             pickImportFile = {
                 ui.showImport = false
                 pickImport.launch(arrayOf("application/zip", "application/x-zip-compressed", "text/*", "application/octet-stream"))
@@ -125,6 +151,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Diag.log("ui", "écran ouvert")
 
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -150,6 +177,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        ui.problem = Diag.unseenProblem(this)
         ui.notifOff = !NotificationManagerCompat.from(this).areNotificationsEnabled()
     }
 
@@ -197,6 +225,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Diag.log("erreur", "lien : ${e.javaClass.simpleName}: ${e.message}")
                 toast("Lecture impossible : ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 ui.loading = false
@@ -251,6 +280,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Diag.log("erreur", "recherche : ${e.javaClass.simpleName}: ${e.message}")
                 toast("Recherche impossible : ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 ui.loading = false
@@ -273,6 +303,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Diag.log("erreur", "recos : ${e.javaClass.simpleName}: ${e.message}")
                 toast("Recos indisponibles : ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 ui.recosLoading = false

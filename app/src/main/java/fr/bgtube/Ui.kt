@@ -105,6 +105,8 @@ class UiState {
     var pickFor by mutableStateOf<Track?>(null)
     var notifOff by mutableStateOf(false)
     var showImport by mutableStateOf(false)
+    var problem by mutableStateOf<String?>(null)
+    var report by mutableStateOf<String?>(null)
     var importStatus by mutableStateOf<String?>(null)
     var importFraction by mutableStateOf<Float?>(null)
 
@@ -127,6 +129,10 @@ class Actions(
     val ensureRecos: () -> Unit,
     val openNotifSettings: () -> Unit,
     val pickImportFile: () -> Unit,
+    val openReport: () -> Unit,
+    val dismissProblem: () -> Unit,
+    val copyReport: () -> Unit,
+    val shareReport: () -> Unit,
     val discover: () -> Unit,
     val next: () -> Unit,
     val cacheSize: () -> Long,
@@ -193,6 +199,7 @@ fun AppRoot(ui: UiState, a: Actions) {
 
     ui.pickFor?.let { t -> PlaylistPicker(t) { ui.pickFor = null } }
     if (ui.showImport) ImportDialog(ui, a)
+    ui.report?.let { ReportDialog(it, ui, a) }
 }
 
 @Composable
@@ -288,6 +295,24 @@ fun HomeScreen(ui: UiState, a: Actions) {
     val top = remember(stats) { stats.values.filter { it.count >= 2 }.sortedByDescending { it.count }.take(10) }
 
     LazyColumn(Modifier.fillMaxSize()) {
+        ui.problem?.let { p ->
+            item {
+                Card(
+                    Modifier
+                        .padding(12.dp)
+                        .fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("Arpège s'est arrêté de façon inattendue", fontWeight = FontWeight.Bold)
+                        Text(p, style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            TextButton(onClick = a.openReport) { Text("Voir le rapport") }
+                            TextButton(onClick = a.dismissProblem) { Text("Ignorer") }
+                        }
+                    }
+                }
+            }
+        }
         if (ui.notifOff) {
             item {
                 Card(
@@ -671,6 +696,24 @@ fun LibraryScreen(ui: UiState, a: Actions) {
                         label = { Text(cacheLabel(mb)) },
                     )
                 }
+            }
+        }
+        item { SectionTitle("Diagnostic") }
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Journal des événements, plantages et raisons d'arrêt données par Android. " +
+                        "Reste sur le téléphone ; tu peux le copier pour signaler un bug.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = a.openReport) { Text("Rapport") }
             }
         }
         item { SectionTitle("Tes données") }
@@ -1061,6 +1104,30 @@ fun ImportDialog(ui: UiState, a: Actions) {
             }
         },
         confirmButton = { TextButton(onClick = { ui.showImport = false }) { Text("Fermer") } },
+    )
+}
+
+@Composable
+fun ReportDialog(text: String, ui: UiState, a: Actions) {
+    AlertDialog(
+        onDismissRequest = { ui.report = null },
+        title = { Text("Rapport de diagnostic") },
+        text = {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = a.copyReport) { Text("Copier") }
+                TextButton(onClick = a.shareReport) { Text("Partager") }
+            }
+        },
+        dismissButton = { TextButton(onClick = { ui.report = null }) { Text("Fermer") } },
     )
 }
 

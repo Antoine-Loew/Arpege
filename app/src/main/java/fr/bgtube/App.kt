@@ -15,6 +15,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ctx = applicationContext
+        Diag.init(this)
         NewPipe.init(OkDownloader.instance, Localization("fr", "FR"), ContentCountry("FR"))
         Library.init(this)
     }

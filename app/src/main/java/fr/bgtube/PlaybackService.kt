@@ -2,6 +2,11 @@ package fr.bgtube
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -18,6 +23,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -30,6 +37,28 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.IOException
+
+/** Erreur définitive (vidéo indisponible, aucun flux…) : inutile de réessayer en boucle. */
+class FatalPlaybackIOException(msg: String, cause: Throwable? = null) : IOException(msg, cause)
+
+/**
+ * Pertes de réseau : on réessaie longtemps (≈ 15 min, toutes les 5 s) au lieu d'abandonner au bout de
+ * quelques secondes. Un refus de YouTube (4xx) ou une vidéo indisponible arrête tout de suite :
+ * le service réessaie alors avec un lien neuf.
+ */
+@OptIn(UnstableApi::class)
+class NetworkTolerantPolicy : DefaultLoadErrorHandlingPolicy() {
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val chain = generateSequence<Throwable>(info.exception) { it.cause }.toList()
+        if (chain.any { it is FatalPlaybackIOException }) return C.TIME_UNSET
+        val http = chain.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+        if (http != null && http.responseCode in 400..499) return C.TIME_UNSET
+        if (super.getRetryDelayMsFor(info) == C.TIME_UNSET) return C.TIME_UNSET
+        return minOf(info.errorCount * 1_000L, 5_000L)
+    }
+
+    override fun getMinimumLoadableRetryCount(dataType: Int) = 180
+}
 
 /** Dernière erreur de lecture détaillée, lue par l'écran principal (même processus). */
 object ErrorLog {
@@ -48,9 +77,12 @@ class PlaybackService : MediaSessionService() {
     private val retried = HashSet<String>()
     private var recordedId: String? = null
     private var autoplayJob: Job? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate() {
         super.onCreate()
+        Diag.log("service", "démarrage du service de lecture")
 
         // Notification avec notre icône dans la barre d'état
         setMediaNotificationProvider(
@@ -84,7 +116,11 @@ class PlaybackService : MediaSessionService() {
 
         val player = ExoPlayer.Builder(this)
             .setLoadControl(loadControl)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSource))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(this)
+                    .setDataSourceFactory(dataSource)
+                    .setLoadErrorHandlingPolicy(NetworkTolerantPolicy())
+            )
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -99,9 +135,22 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = handleError(player, error)
 
+            override fun onPlaybackStateChanged(state: Int) {
+                val name = when (state) {
+                    Player.STATE_IDLE -> "arrêt"
+                    Player.STATE_BUFFERING -> "chargement"
+                    Player.STATE_READY -> "prêt"
+                    Player.STATE_ENDED -> "fin de la file"
+                    else -> "état $state"
+                }
+                Diag.log("player", "$name (titre ${player.currentMediaItemIndex + 1}/${player.mediaItemCount})")
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                Diag.log("player", if (isPlaying) "lecture" else "pause/attente")
                 if (!isPlaying) return
                 ErrorLog.last = null
+                player.currentMediaItem?.mediaId?.let { retried.remove(it) }
                 // On compte une écoute quand le son démarre vraiment (pas quand on zappe avant)
                 val item = player.currentMediaItem ?: return
                 if (item.mediaId != recordedId) {
@@ -111,6 +160,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                Diag.log("player", "titre suivant : ${mediaItem?.mediaId?.substringAfter("v=") ?: "aucun"} (raison $reason)")
                 recordedId = null
                 if (player.isPlaying && mediaItem != null) {
                     recordedId = mediaItem.mediaId
@@ -130,7 +180,37 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(openApp)
             .setCallback(Callback())
             .build()
+
+        watchNetwork(player)
     }
+
+    /** Réseau perdu / retrouvé : on note, et au retour du réseau on relance la lecture bloquée. */
+    private fun watchNetwork(player: ExoPlayer) {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                main.post {
+                    Diag.log("net", "réseau disponible")
+                    if (player.playerError != null && player.mediaItemCount > 0) {
+                        Diag.log("player", "reprise automatique après retour du réseau")
+                        player.prepare()
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                main.post { Diag.log("net", "réseau perdu") }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = Unit
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { netCallback = cb }
+    }
+
+    private fun networkUp(): Boolean = runCatching {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(false)
 
     /** bgtube://play?u=<lien YouTube>  ->  vrai lien audio (appelé sur le thread de chargement). */
     private fun resolveLazy(spec: DataSpec): DataSpec {
@@ -141,7 +221,10 @@ class PlaybackService : MediaSessionService() {
         } catch (e: IOException) {
             throw e
         } catch (e: Exception) {
-            throw IOException(e.message ?: e.javaClass.simpleName, e)
+            // Une erreur réseau enveloppée reste « réseau » (on réessaie) ; le reste est définitif
+            val network = generateSequence<Throwable>(e) { it.cause }.any { it is IOException }
+            val msg = e.message ?: e.javaClass.simpleName
+            throw if (network) IOException(msg, e) else FatalPlaybackIOException(msg, e)
         }
         return spec.withUri(Uri.parse(stream))
     }
@@ -190,9 +273,20 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        Diag.log("erreur", ErrorLog.last ?: error.errorCodeName)
+
+        // Problème de réseau : pas la peine de griller la nouvelle tentative, on attend le retour du réseau
+        val networkError = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        if (networkError) {
+            if (networkUp()) main.postDelayed({ if (player.playerError != null) player.prepare() }, 5_000)
+            return
+        }
+
         // Une nouvelle tentative avec un lien tout neuf
         val id = item?.mediaId ?: return
         if (!retried.add(id)) return
+        Diag.log("player", "nouvelle tentative avec un lien neuf")
         Yt.invalidate(id)
         scope.launch {
             player.prepare()
@@ -237,11 +331,15 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // App balayée des récents : on continue si ça joue, sinon on s'arrête.
+        Diag.log("service", "app balayée des récents (lecture ${if (session?.player?.playWhenReady == true) "continue" else "arrêtée"})")
         val p = session?.player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
+        Diag.log("service", "arrêt du service de lecture")
+        netCallback?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) } }
+        main.removeCallbacksAndMessages(null)
         session?.run {
             player.release()
             release()

@@ -1,0 +1,56 @@
+name: Banc de stimuli
+
+# Après chaque compilation réussie, l'APK publié est testé sur un vrai Android (émulateur)
+on:
+  workflow_run:
+    workflows: ["Build APK"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stress
+  cancel-in-progress: true
+
+jobs:
+  stress:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Télécharger l'APK publié
+        run: curl -sSfL -o Arpege.apk "https://github.com/${{ github.repository }}/releases/download/latest/Arpege.apk"
+
+      - name: Activer KVM (accélération de l'émulateur)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Émulateur Android 14 + stimuli
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 ci/stress.py Arpege.apk
+
+      - name: Publier le rapport (branche stress-report)
+        if: always()
+        run: |
+          mkdir -p stress
+          [ -f stress/results.md ] || echo "Le banc n'a pas pu s'exécuter jusqu'au bout." > stress/results.md
+          git config user.name ci
+          git config user.email ci@users.noreply.github.com
+          git checkout --orphan stress-report
+          git rm -rfq --cached .
+          git add stress
+          git commit -qm "rapport de stimuli"
+          git push -f origin stress-report

@@ -88,7 +88,7 @@ object Yt {
                 1 -> original.filter { it.averageBitrate in 1..135 }.maxByOrNull { it.averageBitrate } ?: best
                 else -> best
             }
-        } else best) ?: throw IOException("Aucun flux audio pour cette vidéo")
+        } else best) ?: throw FatalPlaybackIOException("Aucun flux audio pour cette vidéo")
 
         val entry = Entry(
             time = System.currentTimeMillis(),
