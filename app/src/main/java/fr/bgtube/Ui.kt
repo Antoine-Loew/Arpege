@@ -500,7 +500,7 @@ fun SearchScreen(ui: UiState, a: Actions) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (!ui.loading) {
                 Text(
-                    "Tape un titre ou un artiste puis Entrée,\ncolle un lien YouTube,\nou partage une vidéo depuis l'app YouTube vers BgTube.",
+                    "Tape un titre ou un artiste puis Entrée,\ncolle un lien YouTube,\nou partage une vidéo depuis l'app YouTube vers Arpège.",
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(32.dp),

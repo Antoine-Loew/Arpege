@@ -51,20 +51,20 @@ jobs:
           git push -f origin ci-log
 
       - name: Renommer
-        run: cp app/build/outputs/apk/debug/app-debug.apk BgTube.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Arpege.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BgTube
-          path: BgTube.apk
+          name: Arpege
+          path: Arpege.apk
 
       - name: Publier dans la Release "latest"
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: BgTube v0.${{ github.run_number }}
+          name: Arpège v0.${{ github.run_number }}
           body: |
-            **BgTube v0.${{ github.run_number }}** (NewPipeExtractor ${{ steps.npe.outputs.tag }})
-            Télécharge **BgTube.apk** ci-dessous et ouvre-le sur ton téléphone Android.
-          files: BgTube.apk
+            **Arpège v0.${{ github.run_number }}** (NewPipeExtractor ${{ steps.npe.outputs.tag }})
+            Télécharge **Arpege.apk** ci-dessous et ouvre-le sur ton téléphone Android.
+          files: Arpege.apk
           make_latest: true

@@ -9,9 +9,9 @@
 
     <application
         android:name=".App"
-        android:icon="@drawable/ic_launcher"
-        android:roundIcon="@drawable/ic_launcher"
-        android:label="BgTube"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="Arpège"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity
@@ -23,7 +23,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Partager" depuis l'app YouTube / YouTube Music -> BgTube -->
+            <!-- "Partager" depuis l'app YouTube / YouTube Music -> Arpège -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

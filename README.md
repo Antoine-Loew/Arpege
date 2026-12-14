@@ -1,4 +1,4 @@
-# BgTube 🎧
+# Arpège 🌙
 
 Je voulais juste une app pour écouter YouTube et YouTube Music **en arrière-plan, tranquille** :
 écran éteint, en changeant d'app.
@@ -14,7 +14,7 @@ pour que YouTube arrête de bloquer la lecture 🙃).
 ## Ce que ça fait
 
 - 🔎 **Recherche** YouTube Music (morceaux) ou YouTube (vidéos), avec suggestions pendant que tu tapes
-- 🔗 Coller un lien YouTube / YouTube Music, ou **Partager** une vidéo depuis l'app YouTube → BgTube
+- 🔗 Coller un lien YouTube / YouTube Music, ou **Partager** une vidéo depuis l'app YouTube → Arpège
 - 🔊 **Audio seul**, en arrière-plan : écran éteint, autre app ouverte, app fermée des récents
 - 🔔 Lecteur dans la **barre de notifications**, sur l'**écran verrouillé**, contrôles casque / Bluetooth
 - ❤️ **Titres likés** et **playlists** (lecture normale ou aléatoire)
@@ -58,7 +58,7 @@ téléphone, rien n'est envoyé ailleurs.
 
 ## Installer
 
-1. Onglet **Releases** du repo → `BgTube.apk` → le télécharger **depuis Samsung Internet ou Chrome**
+1. Onglet **Releases** du repo → `Arpege.apk` → le télécharger **depuis Samsung Internet ou Chrome**
    (Brave bloque les APK)
 2. Ouvrir le fichier, autoriser « Installer des applis inconnues » pour le navigateur
 3. Accepter les **notifications** au premier lancement (pour avoir le lecteur dans la barre du haut)
