@@ -126,7 +126,7 @@ class PlaybackService : MediaSessionService() {
 
     /** Lecture auto : quand on arrive au dernier titre de la file, on ajoute un son similaire. */
     private fun maybeAutoplay(player: ExoPlayer) {
-        if (!Library.autoplay) return
+        if (!Library.autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return
         val count = player.mediaItemCount
         if (count == 0 || player.currentMediaItemIndex < count - 1) return
         val current = player.currentMediaItem?.mediaId ?: return

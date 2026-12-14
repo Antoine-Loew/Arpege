@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -108,6 +109,7 @@ class UiState {
     var current by mutableStateOf<Track?>(null)
     var playing by mutableStateOf(false)
     var buffering by mutableStateOf(false)
+    var repeat by mutableStateOf(Player.REPEAT_MODE_OFF)
     var error by mutableStateOf<String?>(null)
 }
 
@@ -122,6 +124,7 @@ class Actions(
     val ensureRecos: () -> Unit,
     val openNotifSettings: () -> Unit,
     val pickImportFile: () -> Unit,
+    val discover: () -> Unit,
     val importLink: (String) -> Unit,
 )
 
@@ -310,6 +313,35 @@ fun HomeScreen(ui: UiState, a: Actions) {
                     )
                 }
                 Switch(checked = Library.autoplay, onCheckedChange = { Library.updateAutoplay(it) })
+            }
+        }
+
+        item {
+            Card(
+                Modifier
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = !ui.loading, onClick = a.discover)
+            ) {
+                Row(
+                    Modifier
+                        .background(Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFFF5C77))))
+                        .padding(16.dp)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("🎲", fontSize = 28.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Découverte", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Des artistes que tu n'as jamais écoutés, proches de tes goûts",
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
+                }
             }
         }
 
@@ -1033,6 +1065,27 @@ fun MiniPlayer(ui: UiState) {
                 IconButton(onClick = { p.seekToNext() }) {
                     Text("⏭", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
                 }
+                IconButton(onClick = {
+                    // Désactivé -> répéter la file / playlist -> répéter le titre -> désactivé
+                    p.repeatMode = when (p.repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                }) {
+                    Text(
+                        if (ui.repeat == Player.REPEAT_MODE_ONE) "🔂" else "🔁",
+                        fontSize = 18.sp,
+                        modifier = Modifier.alpha(if (ui.repeat == Player.REPEAT_MODE_OFF) 0.35f else 1f),
+                    )
+                }
+            }
+            if (ui.repeat != Player.REPEAT_MODE_OFF) {
+                Text(
+                    if (ui.repeat == Player.REPEAT_MODE_ONE) "Répète ce titre" else "Répète la file / playlist",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             ui.error?.let {
                 Text(

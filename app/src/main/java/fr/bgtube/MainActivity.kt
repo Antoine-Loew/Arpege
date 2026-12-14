@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         ui.current = if (p.mediaItemCount > 0) p.currentMediaItem?.toTrack() else null
         ui.playing = p.isPlaying
         ui.buffering = p.playbackState == Player.STATE_BUFFERING
+        ui.repeat = p.repeatMode
         if (p.isPlaying) ui.error = null
     }
 
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
                 ui.showImport = false
                 pickImport.launch(arrayOf("application/zip", "application/x-zip-compressed", "text/*", "application/octet-stream"))
             },
+            discover = ::discover,
             importLink = { link ->
                 ui.showImport = false
                 importPlaylistLink(link)
@@ -249,6 +251,31 @@ class MainActivity : ComponentActivity() {
                 toast("Recos indisponibles : ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 ui.recosLoading = false
+            }
+        }
+    }
+
+    // ---- Découverte ----
+
+    private fun discover() {
+        if (ui.loading) return
+        lifecycleScope.launch {
+            ui.loading = true
+            try {
+                val list = Reco.discovery()
+                if (list.isEmpty()) {
+                    toast("Écoute ou like quelques sons d'abord, la découverte part de tes goûts")
+                } else {
+                    ui.openMix = Mix("discovery", "Découverte", "Des artistes que tu n'as jamais écoutés", list)
+                    ui.screen = Screen.HOME
+                    playList(list, 0)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Découverte impossible : ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                ui.loading = false
             }
         }
     }

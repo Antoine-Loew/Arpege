@@ -190,6 +190,44 @@ object Reco {
         }
     }
 
+    /**
+     * Découverte : des sons d'artistes que tu n'as JAMAIS écoutés, mais proches de tes goûts.
+     * On part de quelques-uns de tes sons au hasard, on prend leurs similaires (1er saut), puis les
+     * similaires de ceux-là (2e saut) pour aller un peu plus loin, et on ne garde que les artistes inconnus.
+     */
+    suspend fun discovery(): List<Track> = coroutineScope {
+        val allMine = Library.stats.values.map { it.track } + Library.playlists.flatMap { it.tracks }
+        if (allMine.isEmpty()) return@coroutineScope emptyList()
+        val knownArtists = allMine.map { it.artist.lowercase().trim() }.toHashSet()
+        val knownUrls = allMine.map { it.url }.toHashSet()
+        fun fresh(t: Track) = t.url !in knownUrls && t.artist.lowercase().trim() !in knownArtists && okDuration(t)
+
+        val pool = (Library.recent().take(30).map { it.track } + Library.likes.tracks.take(50)).distinctBy { it.url }
+        val sem = Semaphore(4)
+        suspend fun relatedOf(ts: List<Track>) = ts.map { t ->
+            async { sem.withPermit { runCatching { Yt.related(t.url) }.getOrDefault(emptyList()) } }
+        }.awaitAll()
+
+        val hop1 = relatedOf(pool.shuffled().take(6)).flatten().filter(::fresh)
+        val bridges = hop1.distinctBy { it.artist.lowercase() }.shuffled().take(6)
+        val hop2 = relatedOf(bridges).flatten().filter(::fresh)
+
+        val all = hop1 + hop2
+        val freq = all.groupingBy { it.url }.eachCount()
+        val perArtist = HashMap<String, Int>()
+        all.distinctBy { it.url }
+            .sortedByDescending { freq[it.url] ?: 0 }
+            .filter { t ->
+                val k = t.artist.lowercase()
+                val n = perArtist[k] ?: 0
+                perArtist[k] = n + 1
+                n < 2 // max 2 sons par artiste pour varier
+            }
+            .distinctBy { it.title.lowercase() + "|" + it.artist.lowercase() }
+            .take(25)
+            .shuffled()
+    }
+
     /** « Pour toi » : un peu de chaque mix, en alternance. */
     fun blend(mixes: List<Mix>, max: Int = 30): List<Track> {
         val out = ArrayList<Track>()

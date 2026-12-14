@@ -22,6 +22,8 @@ pour que YouTube arrête de bloquer la lecture 🙃).
   ou d'une playlist publique par son lien
 - 🕘 **Historique** d'écoute
 - ✨ **Recos perso** : un **mix par style** que tu écoutes (rap, chill, rock…) + un « Pour toi » qui mélange tout
+- 🎲 **Découverte** : une sélection d'artistes que tu n'as jamais écoutés, mais proches de tes goûts
+- 🔁 **Répétition** : de la file / playlist, ou 🔂 du titre en boucle
 - 📻 **Lecture auto** : quand la file est finie, ça enchaîne sur des sons similaires (désactivable)
 
 Tout est stocké **en local sur le téléphone** : pas de compte, pas de serveur, rien n'est envoyé ailleurs
