@@ -49,7 +49,7 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Compiler l'APK (version release, non signée)
-        run: gradle assembleRelease -PnpeVersion=${{ steps.npe.outputs.tag }} -PversionCode=${{ github.run_number }} 2>&1 | tee build.log
+        run: gradle assembleRelease -PnpeVersion=${{ steps.npe.outputs.tag }} -PversionCode=${{ github.run_number }} -PupdateRepo=${{ github.repository }} 2>&1 | tee build.log
 
       - name: Signer l'APK
         id: sign

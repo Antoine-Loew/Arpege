@@ -109,6 +109,8 @@ class UiState {
     var notifOff by mutableStateOf(false)
     var showImport by mutableStateOf(false)
     var problem by mutableStateOf<String?>(null)
+    var update by mutableStateOf<Updater.Release?>(null)
+    var updateProgress by mutableStateOf<Float?>(null)
     var report by mutableStateOf<String?>(null)
     var importStatus by mutableStateOf<String?>(null)
     var importFraction by mutableStateOf<Float?>(null)
@@ -132,6 +134,9 @@ class Actions(
     val ensureRecos: () -> Unit,
     val openNotifSettings: () -> Unit,
     val pickImportFile: () -> Unit,
+    val checkUpdate: () -> Unit,
+    val startUpdate: () -> Unit,
+    val dismissUpdate: () -> Unit,
     val openReport: () -> Unit,
     val dismissProblem: () -> Unit,
     val copyReport: () -> Unit,
@@ -203,6 +208,7 @@ fun AppRoot(ui: UiState, a: Actions) {
     ui.pickFor?.let { t -> PlaylistPicker(t) { ui.pickFor = null } }
     if (ui.showImport) ImportDialog(ui, a)
     ui.report?.let { ReportDialog(it, ui, a) }
+    ui.update?.let { UpdateDialog(it, ui, a) }
 }
 
 @Composable
@@ -704,6 +710,25 @@ fun LibraryScreen(ui: UiState, a: Actions) {
                 }
             }
         }
+        item { SectionTitle("Version") }
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Arpège v0.${Updater.currentVersion(ctx)} — les mises à jour viennent de GitHub, " +
+                        "vérifiées (empreinte + signature) avant installation.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = a.checkUpdate) { Text("Vérifier") }
+            }
+        }
         item { SectionTitle("Diagnostic") }
         item {
             Row(
@@ -1110,6 +1135,36 @@ fun ImportDialog(ui: UiState, a: Actions) {
             }
         },
         confirmButton = { TextButton(onClick = { ui.showImport = false }) { Text("Fermer") } },
+    )
+}
+
+@Composable
+fun UpdateDialog(rel: Updater.Release, ui: UiState, a: Actions) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val progress = ui.updateProgress
+    AlertDialog(
+        onDismissRequest = { if (progress == null) a.dismissUpdate() },
+        title = { Text("Mise à jour disponible") },
+        text = {
+            Column {
+                Text(
+                    "${rel.name} est disponible (tu as la v0.${Updater.currentVersion(ctx)}). " +
+                        "Téléchargement d'environ ${(rel.sizeBytes / 1_048_576.0).let { "%.0f".format(it) }} Mo ; " +
+                        "tes likes, playlists et historique sont gardés."
+                )
+                if (progress != null) {
+                    Spacer(Modifier.height(12.dp))
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    Text("${(progress * 100).toInt()} %", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = a.startUpdate, enabled = progress == null) { Text("Mettre à jour") }
+        },
+        dismissButton = {
+            TextButton(onClick = a.dismissUpdate, enabled = progress == null) { Text("Plus tard") }
+        },
     )
 }
 

@@ -70,6 +70,12 @@ Si Play Protect râle : « Plus de détails » → « Installer quand même ».
 
 ## Mises à jour
 
+L'app vérifie toute seule (au plus toutes les 6 h) s'il y a une nouvelle version sur GitHub et propose de
+l'installer : téléchargement, vérification de l'empreinte SHA-256, puis installeur Android (qui vérifie la
+signature). Bouton « Vérifier » dans Bibliothèque → Version. La première fois, Android demande d'autoriser
+Arpège à installer des applis.
+
+
 GitHub Actions recompile l'app à chaque push **et chaque lundi** avec la dernière version de
 [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (la lib qui parle à YouTube).
 Si un jour plus rien ne se lance : onglet Actions → *Build APK* → *Run workflow*, puis réinstaller l'APK
@@ -92,7 +98,8 @@ d'Android (plantage, gel, mémoire, tuée par le système pendant la lecture…)
 anormale, une carte le signale au lancement suivant. Tout reste sur le téléphone ; le rapport peut être
 copié / partagé pour signaler un bug.
 
-**Banc de stimuli** (`ci/stress.py`, workflow *Banc de stimuli*) : après chaque version, l'APK publié est
+**Banc de stimuli** (`ci/stress.py`, workflow *Banc de stimuli*, ~20 min) : lancé à la main (onglet Actions),
+chaque lundi, ou après une version dont le commit contient `[stimuli]`. L'APK publié est
 installé sur un vrai Android 14 (émulateur) et soumis à une série de stimuli, en vérifiant après chacun
 qu'il n'y a ni plantage, ni gel, ni processus mort, et que le lecteur est dans l'état attendu :
 démarrage à froid, recherche, lecture, lien partagé, touches média (casque/Bluetooth), boutons du lecteur,

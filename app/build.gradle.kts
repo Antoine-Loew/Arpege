@@ -17,6 +17,10 @@ android {
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
         versionName = "0.${versionCode}"
+        // Dépôt GitHub où chercher les mises à jour (la CI passe le sien : un fork vérifie son propre dépôt)
+        val updateRepo = (findProperty("updateRepo") as String?)?.takeIf { it.matches(Regex("[\\w.-]+/[\\w.-]+")) }
+            ?: "Antoine-Loew/Bgtube"
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     buildTypes {
@@ -34,6 +38,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

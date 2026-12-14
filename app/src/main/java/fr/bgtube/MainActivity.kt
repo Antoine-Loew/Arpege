@@ -118,6 +118,12 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             },
+            checkUpdate = { checkUpdate(manual = true) },
+            startUpdate = ::startUpdate,
+            dismissUpdate = {
+                ui.update?.let { Updater.dismiss(this, it.version) }
+                ui.update = null
+            },
             pickImportFile = {
                 ui.showImport = false
                 pickImport.launch(arrayOf("application/zip", "application/x-zip-compressed", "text/*", "application/octet-stream"))
@@ -186,6 +192,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ui.problem = Diag.unseenProblem(this)
+        if (Updater.shouldAutoCheck(this)) checkUpdate(manual = false)
         ui.notifOff = !NotificationManagerCompat.from(this).areNotificationsEnabled()
     }
 
@@ -383,6 +390,47 @@ class MainActivity : ComponentActivity() {
         c.addMediaItem(0, Yt.mediaItem(previous))
         c.seekToPreviousMediaItem()
         c.play()
+    }
+
+    // ---- Mises à jour depuis GitHub ----
+
+    private fun checkUpdate(manual: Boolean) {
+        lifecycleScope.launch {
+            try {
+                val rel = Updater.newerRelease(this@MainActivity)
+                when {
+                    rel == null -> if (manual) toast("Tu as déjà la dernière version (v0.${Updater.currentVersion(this@MainActivity)})")
+                    manual || !Updater.wasDismissed(this@MainActivity, rel.version) -> ui.update = rel
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diag.log("maj", "vérification impossible : ${e.message}")
+                if (manual) toast("Vérification impossible : ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun startUpdate() {
+        val rel = ui.update ?: return
+        if (ui.updateProgress != null) return
+        lifecycleScope.launch {
+            ui.updateProgress = 0f
+            try {
+                Diag.log("maj", "téléchargement de ${rel.name}")
+                val apk = Updater.download(this@MainActivity, rel) { p -> runOnUiThread { ui.updateProgress = p } }
+                if (!Updater.install(this@MainActivity, apk)) {
+                    toast("Autorise Arpège à installer des applis, puis appuie à nouveau sur « Mettre à jour »")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diag.log("maj", "échec : ${e.message}")
+                toast("Mise à jour impossible : ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                ui.updateProgress = null
+            }
+        }
     }
 
     // ---- Sauvegarde ----

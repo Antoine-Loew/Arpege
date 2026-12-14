@@ -1,11 +1,17 @@
 name: Banc de stimuli
 
-# Après chaque compilation réussie, l'APK publié est testé sur un vrai Android (émulateur)
+# Le banc prend ~20 min : il ne tourne PAS à chaque version. Il se lance :
+#  - à la main (onglet Actions → « Banc de stimuli » → Run workflow) ;
+#  - une fois par semaine (lundi, après la recompilation hebdo) ;
+#  - après une version dont le message de commit contient [stimuli] ;
+#  - quand le banc lui-même est modifié.
 on:
   workflow_run:
     workflows: ["Build APK"]
     types: [completed]
   workflow_dispatch:
+  schedule:
+    - cron: "47 7 * * 1"
   # Modifier le banc lui-même le relance (sur l'APK déjà publié)
   push:
     branches: [main]
@@ -20,7 +26,7 @@ concurrency:
 
 jobs:
   stress:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[stimuli]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
