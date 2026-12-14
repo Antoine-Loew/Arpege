@@ -92,8 +92,9 @@ jobs:
 
           "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
 
-          # Signature v1 (JAR) inutile depuis Android 7 ; l'app demande Android 9 minimum.
-          ARGS=(--ks "$KS" --ks-pass env:KS_PASS --ks-key-alias arpege --v1-signing-enabled false)
+          # L'app demande Android 9 minimum : la signature v3 (qui porte la rotation de clé) suffit.
+          # v1/v2 exigeraient l'ancienne clé publique, qu'on ne veut plus utiliser.
+          ARGS=(--ks "$KS" --ks-pass env:KS_PASS --ks-key-alias arpege --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true)
           if [ "$IS_OWNER" = "true" ] && [ -f signing/lineage.bin ]; then
             ARGS+=(--lineage signing/lineage.bin --rotation-min-sdk-version 28)
           fi
