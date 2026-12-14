@@ -57,7 +57,9 @@ jobs:
           IS_OWNER: ${{ github.repository_owner == 'Antoine-Loew' }}
         run: |
           set -euo pipefail
+          exec > >(tee -a sign.log) 2>&1
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
           KS="$RUNNER_TEMP/arpege.p12"
           trap 'rm -f "$KS"' EXIT
 
@@ -127,6 +129,7 @@ jobs:
           {
             echo "run ${{ github.run_number }} — ${{ job.status }}"
             echo "===== signature ====="; cat signing-report.txt 2>/dev/null || echo "(pas de rapport)"
+            echo "===== étape de signature ====="; grep -v -i "pass" sign.log 2>/dev/null || true
             echo "===== erreurs ====="; grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log 2>/dev/null | head -200 || true
             echo "===== fin du log ====="; tail -80 build.log 2>/dev/null || true
           } > report.txt
