@@ -149,10 +149,26 @@ def tap_text(text, contains=False):
     return True
 
 
+def system_dialogs():
+    """Ferme les fenêtres « X ne répond pas » d'AUTRES apps (l'émulateur rame parfois).
+    Si c'est Arpège qui ne répond pas, c'est un vrai gel : on le signale."""
+    root = ui()
+    dialogs = nodes(root, lambda a: "isn't responding" in a.get("text", "") or "ne répond pas" in a.get("text", ""))
+    if not dialogs:
+        return None
+    text = dialogs[0].get("text", "")
+    wait = nodes(root, lambda a: a.get("text") in ("Wait", "Attendre"))
+    if wait:
+        tap(wait[0])
+        time.sleep(1)
+    return text if "Arpège" in text else None
+
+
 def step(name, action, expect=None, wait=2):
     """Applique un stimulus, attend, vérifie la réponse attendue + les terminaisons nerveuses."""
     detail = ""
     ok = True
+    own_anr = system_dialogs()
     try:
         r = action()
         if r is False:
@@ -168,6 +184,9 @@ def step(name, action, expect=None, wait=2):
         except Exception as e:  # noqa
             ok, detail = False, f"vérification impossible : {e}"
     probs = nerves(name)
+    own_anr = own_anr or system_dialogs()
+    if own_anr:
+        probs.append("GEL d'Arpège : " + own_anr)
     if not pid():
         probs.append("PROCESSUS MORT")
     if probs:
@@ -208,6 +227,10 @@ def expect_visible(text, contains=True):
 
 
 # ======================================================================================
+print("Attente que l'émulateur se calme…", flush=True)
+sh("while [ \"$(getprop sys.boot_completed)\" != 1 ]; do sleep 2; done", timeout=300)
+time.sleep(45)
+system_dialogs()
 print("Installation…", flush=True)
 print(adb("install", "-r", APK, timeout=300))
 sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
