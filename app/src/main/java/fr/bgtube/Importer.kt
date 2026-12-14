@@ -48,7 +48,7 @@ object Importer {
             stream.reset()
 
             if (!isZip) {
-                val ids = parseCsv(stream.readBytes().toString(Charsets.UTF_8))
+                val ids = parseCsv(readLimited(stream).toString(Charsets.UTF_8))
                 return if (ids.isEmpty()) emptyList()
                 else listOf(Parsed(cleanName(displayName), ids, isLikes = true, fromZip = false))
             }
@@ -62,7 +62,7 @@ object Importer {
                     // Les playlists (likes compris) sont dans un dossier "playlists" du Takeout
                     if (!path.contains("playlist", ignoreCase = true)) continue
                     val base = path.substringAfterLast('/')
-                    val ids = parseCsv(zip.readBytes().toString(Charsets.UTF_8))
+                    val ids = parseCsv(readLimited(zip).toString(Charsets.UTF_8))
                     if (ids.isNotEmpty()) {
                         out += Parsed(cleanName(base), ids, likesName.containsMatchIn(base), fromZip = true)
                     }
@@ -70,6 +70,21 @@ object Importer {
             }
             return out
         }
+    }
+
+    private const val MAX_CSV_BYTES = 20 * 1024 * 1024
+
+    /** Lit au plus 20 Mo (un CSV de playlist fait quelques Ko : protège contre un fichier piégé). */
+    fun readLimited(input: java.io.InputStream, max: Int = MAX_CSV_BYTES): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > max) throw IllegalStateException("fichier trop gros")
+        }
+        return out.toByteArray()
     }
 
     /** Récupère les IDs vidéo d'un CSV Takeout (colonne 1 = ID, colonne 2 = date d'ajout). */

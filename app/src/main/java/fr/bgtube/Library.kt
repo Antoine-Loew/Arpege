@@ -130,11 +130,18 @@ object Library {
     private fun load() {
         val f = file ?: return
         if (!f.exists()) return
-        val o = JSONObject(f.readText())
-        autoplay = o.optBoolean("autoplay", true)
+        val data = parse(f.readText())
+        autoplay = data.autoplay
+        playlists = data.playlists
+        stats = data.stats
+    }
 
+    private class Data(val autoplay: Boolean, val playlists: List<Playlist>, val stats: Map<String, PlayStat>)
+
+    private fun parse(text: String): Data {
+        val o = JSONObject(text)
         val pls = o.optJSONArray("playlists") ?: JSONArray()
-        playlists = (0 until pls.length()).map { i ->
+        val playlists = (0 until pls.length()).map { i ->
             val p = pls.getJSONObject(i)
             val ts = p.optJSONArray("tracks") ?: JSONArray()
             Playlist(
@@ -145,15 +152,50 @@ object Library {
         }
 
         val st = o.optJSONArray("stats") ?: JSONArray()
-        stats = (0 until st.length()).map { i ->
+        val stats = (0 until st.length()).map { i ->
             val s = st.getJSONObject(i)
             PlayStat(Track.fromJson(s.getJSONObject("track")), s.getInt("count"), s.getLong("last"))
         }.associateBy { it.track.url }
+        return Data(o.optBoolean("autoplay", true), playlists, stats)
     }
 
-    private fun save() {
-        val f = file ?: return
-        val o = JSONObject()
+    /** Tout le contenu perso au format JSON (sert aussi de fichier de sauvegarde). */
+    fun exportJson(): String = toJson().put("app", "arpege").put("exportedAt", System.currentTimeMillis()).toString(2)
+
+    /**
+     * Restaure une sauvegarde en la FUSIONNANT avec l'existant (rien n'est perdu) :
+     * likes et playlists complétés, pour les compteurs d'écoute on garde le plus grand.
+     * Renvoie un petit résumé.
+     */
+    fun restoreJson(text: String): String {
+        val d = parse(text)
+        var added = 0
+        val merged = playlists.toMutableList()
+        for (p in d.playlists) {
+            val i = merged.indexOfFirst { it.id == p.id }
+            if (i < 0) {
+                merged += p
+                added += p.tracks.size
+            } else {
+                val known = merged[i].tracks.map { it.url }.toHashSet()
+                val fresh = p.tracks.filter { known.add(it.url) }
+                added += fresh.size
+                merged[i] = merged[i].copy(tracks = merged[i].tracks + fresh)
+            }
+        }
+        playlists = merged
+        val s = stats.toMutableMap()
+        for ((url, b) in d.stats) {
+            val a = s[url]
+            s[url] = if (a == null) b else PlayStat(a.track, maxOf(a.count, b.count), maxOf(a.lastPlayed, b.lastPlayed))
+        }
+        stats = s
+        save()
+        return "$added titres restaurés dans tes playlists, ${d.stats.size} entrées d'historique"
+    }
+
+    private fun toJson(): JSONObject {
+        return JSONObject()
             .put("autoplay", autoplay)
             .put("playlists", JSONArray().apply {
                 playlists.forEach { p ->
@@ -170,7 +212,11 @@ object Library {
                     put(JSONObject().put("track", s.track.toJson()).put("count", s.count).put("last", s.lastPlayed))
                 }
             })
-        val text = o.toString()
+    }
+
+    private fun save() {
+        val f = file ?: return
+        val text = toJson().toString()
         io.execute {
             runCatching {
                 val tmp = File(f.path + ".tmp")

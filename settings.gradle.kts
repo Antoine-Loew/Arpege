@@ -10,7 +10,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://jitpack.io")
+        // JitPack ne sert qu'aux libs GitHub (NewPipeExtractor & co) : il ne peut pas
+        // fournir une fausse version d'une autre dépendance.
+        maven("https://jitpack.io") {
+            content { includeGroupByRegex("com\\.github\\..*") }
+        }
     }
 }
 rootProject.name = "Arpege"

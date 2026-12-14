@@ -179,6 +179,27 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class Callback : MediaSession.Callback {
+        /**
+         * Sécurité : n'importe quelle app du téléphone peut se connecter à un lecteur de musique.
+         * Les apps de confiance (Arpège, l'interface système, Bluetooth…) ont tous les droits ;
+         * les autres peuvent seulement piloter la lecture (play/pause/suivant), pas injecter des titres.
+         */
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            if (controller.packageName == packageName || controller.isTrusted) {
+                return super.onConnect(session, controller)
+            }
+            val limited = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                .remove(Player.COMMAND_SET_MEDIA_ITEM)
+                .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailablePlayerCommands(limited)
+                .build()
+        }
+
         // Les éléments venant d'ailleurs (Android Auto, montre…) sans lien : on les rend lisibles.
         override fun onAddMediaItems(
             mediaSession: MediaSession,

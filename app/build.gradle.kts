@@ -13,25 +13,17 @@ android {
 
     defaultConfig {
         applicationId = "fr.bgtube"
-        minSdk = 26
+        minSdk = 28 // Android 9 : nécessaire pour la rotation de clé de signature
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
         versionName = "0.${versionCode}"
     }
 
-    signingConfigs {
-        getByName("debug") {
-            // Clé fixe pour que les mises à jour s'installent par-dessus l'ancienne version
-            storeFile = rootProject.file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-    }
-
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("debug")
+        // L'APK publié est une version "release" (non débogable). Il est signé par la CI
+        // avec la clé privée stockée dans les secrets GitHub, jamais dans le repo.
+        release {
+            isMinifyEnabled = false
         }
     }
 

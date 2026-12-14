@@ -58,6 +58,9 @@ téléphone, rien n'est envoyé ailleurs.
 
 ## Installer
 
+Android 9 minimum.
+
+
 1. Onglet **Releases** du repo → `Arpege.apk` → le télécharger **depuis Samsung Internet ou Chrome**
    (Brave bloque les APK)
 2. Ouvrir le fichier, autoriser « Installer des applis inconnues » pour le navigateur
@@ -81,5 +84,21 @@ par-dessus (tes playlists et ton historique sont gardés).
   via le même client HTTP que l'extraction (les liens YouTube sont liés à l'IP qui les demande)
 - Requêtes vers les serveurs vidéo faites comme NewPipe (POST, User-Agent du client visionOS)
 
-`debug.keystore` est une clé de signature de debug standard (mot de passe `android`) committée exprès
-pour que chaque nouvelle version s'installe par-dessus l'ancienne. Rien de secret.
+## Sécurité
+
+- **Signature** : l'APK publié est signé par GitHub Actions avec une clé privée stockée dans les
+  *secrets* du repo (`ARPEGE_KEYSTORE`, `ARPEGE_KEYSTORE_PASSWORD`), jamais dans le code. Seules les
+  versions signées avec cette clé peuvent mettre à jour l'app installée.
+  Les toutes premières versions utilisaient une clé de debug publique ; le passage à la clé privée se fait
+  par *rotation de clé* Android (`signing/lineage.bin`, qui ne contient aucune clé privée) : la mise à jour
+  s'installe par-dessus sans perdre ses données, et l'ancienne clé ne peut plus rien publier ensuite.
+- **Vérifier un APK** : l'empreinte SHA-256 de chaque version est indiquée dans la release.
+- **Copies du projet (forks)** : elles se compilent avec une clé jetable, elles ne peuvent pas se faire
+  passer pour l'app officielle.
+- **Build** : version *release* (non débogable), actions GitHub épinglées sur des commits précis,
+  JitPack limité aux bibliothèques GitHub.
+- **App** : HTTPS uniquement, aucune donnée envoyée ailleurs qu'à YouTube, aucun compte, données perso
+  stockées dans l'espace privé de l'app (sauvegarde / restauration manuelle depuis la Bibliothèque).
+  Les autres apps du téléphone peuvent piloter la lecture (play/pause) mais pas y injecter de titres.
+- **Point d'attention** : NewPipeExtractor est mis à jour automatiquement chaque semaine pour suivre les
+  changements de YouTube. C'est pratique, mais ça veut dire faire confiance à leurs versions publiées.

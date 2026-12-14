@@ -58,6 +58,13 @@ class MainActivity : ComponentActivity() {
         if (uri != null) importFile(uri)
     }
 
+    private val exportBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) writeBackup(uri)
+    }
+    private val pickBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) readBackup(uri)
+    }
+
     private val actions by lazy {
         Actions(
             play = { list, index -> playList(list, index) },
@@ -90,6 +97,11 @@ class MainActivity : ComponentActivity() {
                 pickImport.launch(arrayOf("application/zip", "application/x-zip-compressed", "text/*", "application/octet-stream"))
             },
             discover = ::discover,
+            backup = {
+                val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+                exportBackup.launch("arpege-sauvegarde-$day.json")
+            },
+            restore = { pickBackup.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
             importLink = { link ->
                 ui.showImport = false
                 importPlaylistLink(link)
@@ -251,6 +263,44 @@ class MainActivity : ComponentActivity() {
                 toast("Recos indisponibles : ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 ui.recosLoading = false
+            }
+        }
+    }
+
+    // ---- Sauvegarde ----
+
+    private fun writeBackup(uri: Uri) {
+        lifecycleScope.launch {
+            try {
+                val text = Library.exportJson()
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) }
+                        ?: throw IllegalStateException("fichier inaccessible")
+                }
+                toast("Sauvegarde enregistrée")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Sauvegarde impossible : ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun readBackup(uri: Uri) {
+        lifecycleScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        Importer.readLimited(input, 50 * 1024 * 1024).toString(Charsets.UTF_8)
+                    } ?: throw IllegalStateException("fichier illisible")
+                }
+                val summary = Library.restoreJson(text)
+                ui.recosLoaded = false
+                toast(summary)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Ce fichier n'est pas une sauvegarde Arpège valide")
             }
         }
     }

@@ -125,6 +125,8 @@ class Actions(
     val openNotifSettings: () -> Unit,
     val pickImportFile: () -> Unit,
     val discover: () -> Unit,
+    val backup: () -> Unit,
+    val restore: () -> Unit,
     val importLink: (String) -> Unit,
 )
 
@@ -600,6 +602,24 @@ fun LibraryScreen(ui: UiState, a: Actions) {
                 subtitle = "${Library.stats.size} titres écoutés",
                 thumb = null,
             ) { ui.openPlaylist = HISTORY }
+        }
+        item { SectionTitle("Tes données") }
+        item {
+            Text(
+                "Tout est stocké uniquement sur ce téléphone. Fais une sauvegarde de temps en temps " +
+                    "(ou avant de changer de téléphone).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = a.backup) { Text("Sauvegarder") }
+                OutlinedButton(onClick = a.restore) { Text("Restaurer") }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 
