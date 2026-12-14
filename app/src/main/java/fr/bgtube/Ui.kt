@@ -67,6 +67,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -205,7 +208,8 @@ fun AppRoot(ui: UiState, a: Actions) {
 @Composable
 fun SearchHeader(ui: UiState, a: Actions) {
     val focus = LocalFocusManager.current
-    val doSearch = { focus.clearFocus(); a.search() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val doSearch = { keyboard?.hide(); focus.clearFocus(); a.search() }
     Column(
         Modifier
             .statusBarsPadding()
@@ -246,6 +250,7 @@ fun SearchHeader(ui: UiState, a: Actions) {
 @Composable
 fun Suggestions(ui: UiState, a: Actions) {
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     Surface(
         tonalElevation = 6.dp,
         shadowElevation = 6.dp,
@@ -260,6 +265,7 @@ fun Suggestions(ui: UiState, a: Actions) {
                         .fillMaxWidth()
                         .clickable {
                             a.queryChange(s)
+                            keyboard?.hide()
                             focus.clearFocus()
                             a.search()
                         }
@@ -632,7 +638,7 @@ fun LibraryScreen(ui: UiState, a: Actions) {
             LibraryRow(
                 icon = Icons.Filled.DateRange,
                 title = "Historique",
-                subtitle = "${Library.stats.size} titres écoutés",
+                subtitle = Library.stats.size.let { n -> "$n titre${if (n > 1) "s" else ""} écouté${if (n > 1) "s" else ""}" },
                 thumb = null,
             ) { ui.openPlaylist = HISTORY }
         }
@@ -1176,6 +1182,7 @@ fun MiniPlayer(ui: UiState, a: Actions) {
 
     Surface(tonalElevation = 4.dp) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            // Ligne 1 : pochette, titre / artiste (toute la largeur restante), j'aime
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
                     model = cur.thumb,
@@ -1203,46 +1210,6 @@ fun MiniPlayer(ui: UiState, a: Actions) {
                         tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = a.previous) {
-                    Text("⏮", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
-                }
-                IconButton(onClick = {
-                    if (p.isPlaying) p.pause() else {
-                        if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
-                        if (p.playbackState == Player.STATE_IDLE) p.prepare()
-                        p.play()
-                    }
-                }) {
-                    if (ui.buffering) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text(if (ui.playing) "⏸" else "▶", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                IconButton(onClick = a.next) {
-                    Text("⏭", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
-                }
-                IconButton(onClick = {
-                    // Désactivé -> répéter la file / playlist -> répéter le titre -> désactivé
-                    p.repeatMode = when (p.repeatMode) {
-                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                        else -> Player.REPEAT_MODE_OFF
-                    }
-                }) {
-                    Text(
-                        if (ui.repeat == Player.REPEAT_MODE_ONE) "🔂" else "🔁",
-                        fontSize = 18.sp,
-                        modifier = Modifier.alpha(if (ui.repeat == Player.REPEAT_MODE_OFF) 0.35f else 1f),
-                    )
-                }
-            }
-            if (ui.repeat != Player.REPEAT_MODE_OFF) {
-                Text(
-                    if (ui.repeat == Player.REPEAT_MODE_ONE) "Répète ce titre" else "Répète la file / playlist",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
             }
             ui.error?.let {
                 Text(
@@ -1264,10 +1231,71 @@ fun MiniPlayer(ui: UiState, a: Actions) {
                     valueRange = 0f..dur.toFloat(),
                     modifier = Modifier.height(28.dp),
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatDuration(pos / 1000).ifEmpty { "0:00" }, style = MaterialTheme.typography.labelSmall)
-                    Text(formatDuration(dur / 1000), style = MaterialTheme.typography.labelSmall)
+            }
+            // Ligne 2 : temps écoulé, commandes au centre, durée
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (dur > 0) formatDuration(pos / 1000).ifEmpty { "0:00" } else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.width(44.dp),
+                )
+                Row(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = a.previous, modifier = Modifier.semantics { contentDescription = "Précédent" }) {
+                        Text("⏮", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                    IconButton(
+                        onClick = {
+                            if (p.isPlaying) p.pause() else {
+                                if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
+                                if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                                p.play()
+                            }
+                        },
+                        modifier = Modifier.semantics { contentDescription = if (ui.playing) "Pause" else "Lecture" },
+                    ) {
+                        if (ui.buffering) {
+                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(if (ui.playing) "⏸" else "▶", fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    IconButton(onClick = a.next, modifier = Modifier.semantics { contentDescription = "Suivant" }) {
+                        Text("⏭", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                    IconButton(
+                        onClick = {
+                            // Désactivé -> répéter la file / playlist -> répéter le titre -> désactivé
+                            p.repeatMode = when (p.repeatMode) {
+                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                else -> Player.REPEAT_MODE_OFF
+                            }
+                        },
+                        modifier = Modifier.semantics {
+                            contentDescription = when (ui.repeat) {
+                                Player.REPEAT_MODE_ONE -> "Répéter : ce titre"
+                                Player.REPEAT_MODE_ALL -> "Répéter : la file"
+                                else -> "Répéter : non"
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (ui.repeat == Player.REPEAT_MODE_ONE) "🔂" else "🔁",
+                            fontSize = 18.sp,
+                            modifier = Modifier.alpha(if (ui.repeat == Player.REPEAT_MODE_OFF) 0.35f else 1f),
+                        )
+                    }
                 }
+                Text(
+                    if (dur > 0) formatDuration(dur / 1000) else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(44.dp),
+                )
             }
         }
     }

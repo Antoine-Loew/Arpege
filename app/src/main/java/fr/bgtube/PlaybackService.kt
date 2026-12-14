@@ -75,6 +75,7 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val retried = HashSet<String>()
+    private var consecutiveFailures = 0
     private var recordedId: String? = null
     private var autoplayJob: Job? = null
     private val main = Handler(Looper.getMainLooper())
@@ -150,6 +151,7 @@ class PlaybackService : MediaSessionService() {
                 Diag.log("player", if (isPlaying) "lecture" else "pause/attente")
                 if (!isPlaying) return
                 ErrorLog.last = null
+                consecutiveFailures = 0
                 player.currentMediaItem?.mediaId?.let { retried.remove(it) }
                 // On compte une écoute quand le son démarre vraiment (pas quand on zappe avant)
                 val item = player.currentMediaItem ?: return
@@ -283,12 +285,52 @@ class PlaybackService : MediaSessionService() {
             return
         }
 
-        // Une nouvelle tentative avec un lien tout neuf
         val id = item?.mediaId ?: return
-        if (!retried.add(id)) return
-        Diag.log("player", "nouvelle tentative avec un lien neuf")
-        Yt.invalidate(id)
+
+        // 1re fois : nouvelle tentative avec un lien tout neuf (un refus de YouTube est parfois passager)
+        if (retried.add(id)) {
+            Diag.log("player", "nouvelle tentative avec un lien neuf")
+            Yt.invalidate(id)
+            main.postDelayed({
+                if (player.playerError != null && player.currentMediaItem?.mediaId == id) {
+                    player.prepare()
+                    player.play()
+                }
+            }, 1_500)
+            return
+        }
+
+        // 2e fois : le titre est vraiment illisible (bloqué, supprimé…) → on le retire et on enchaîne,
+        // au lieu de laisser la musique coupée.
+        skipBroken(player, id)
+    }
+
+    private fun skipBroken(player: ExoPlayer, id: String) {
+        consecutiveFailures++
+        if (consecutiveFailures > 5) {
+            Diag.log("player", "5 titres illisibles d'affilée : arrêt (réseau ou YouTube bloque ?)")
+            return
+        }
+        Diag.log("player", "titre illisible (${id.substringAfter("v=")}) : retiré, on enchaîne")
+        val index = player.currentMediaItemIndex
+        val others = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.filter { it != id }
+        val hadNext = player.hasNextMediaItem()
+        player.removeMediaItem(index)
+        if (hadNext && player.mediaItemCount > 0) {
+            player.prepare()
+            player.play()
+            return
+        }
+        // C'était le dernier : on enchaîne sur un son similaire (à partir d'un titre qui, lui, marche)
         scope.launch {
+            val seed = others.lastOrNull() ?: Library.recent().firstOrNull { it.track.url != id }?.track?.url
+                ?: return@launch
+            val related = runCatching { Yt.related(seed) }.getOrDefault(emptyList())
+            val queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+            val next = Reco.pickNext(related, queue + id + Library.stats.keys) ?: Reco.pickNext(related, queue + id)
+                ?: return@launch
+            player.addMediaItem(Yt.mediaItem(next))
+            player.seekTo(player.mediaItemCount - 1, 0)
             player.prepare()
             player.play()
         }

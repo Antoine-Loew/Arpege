@@ -112,7 +112,7 @@ def tap(attrib):
 def tap_text(text, contains=False):
     root = ui()
     found = nodes(root, lambda a: (text in a.get("text", "")) if contains else a.get("text") == text)
-    found += nodes(root, lambda a: a.get("content-desc") == text)
+    found += nodes(root, lambda a: (text in a.get("content-desc", "")) if contains else a.get("content-desc") == text)
     if not found:
         return False
     tap(found[0])
@@ -209,6 +209,10 @@ def play_first_result():
     x, y = center(opts[0]["bounds"])
     sh(f"input tap 300 {y}")
     return True
+sh("input keyevent 111")  # Échap : ferme le clavier s'il est resté ouvert
+time.sleep(1)
+step("Clavier fermé après la recherche", lambda: True,
+     lambda: ("mInputShown=false" in sh("dumpsys input_method"), "clavier " + ("fermé" if "mInputShown=false" in sh("dumpsys input_method") else "ENCORE OUVERT")), wait=1)
 step("Lecture du 1er résultat", play_first_result,
      lambda: (wait_state({"lecture"}, 40), "lecture démarrée" if player_state()[0] == "lecture" else f"pas de lecture ({player_state()[0]})"),
      wait=1)
@@ -232,8 +236,12 @@ step("Touche précédent (x2)", lambda: (sh("input keyevent 88"), time.sleep(1),
 # --- Boutons du mini-lecteur ---
 sh(f"am start -n {ACT}")
 time.sleep(2)
-step("Bouton ⏭ du mini-lecteur", lambda: tap_text("⏭"), lambda: (wait_state({"lecture"}, 40), f"lecteur : {player_state()[0]}"), wait=2)
-step("Bouton répétition (x3)", lambda: [tap_text("🔁") or tap_text("🔂") for _ in range(3)], wait=2)
+step("Titre visible dans le mini-lecteur", lambda: True,
+     lambda: (lambda t: (bool(t) and bool(nodes(ui(), lambda a: t[:12] in a.get("text", ""))), f"titre attendu : {t[:40]}"))(player_state()[1].split(",")[0]), wait=1)
+step("Bouton ⏭ du mini-lecteur", lambda: tap_text("Suivant"), lambda: (wait_state({"lecture"}, 40), f"lecteur : {player_state()[0]}"), wait=2)
+step("Bouton ⏮ du mini-lecteur (x2)", lambda: (tap_text("Précédent"), time.sleep(1), tap_text("Précédent")),
+     lambda: (wait_state({"lecture"}, 40), f"lecteur : {player_state()[0]}"), wait=2)
+step("Bouton répétition (x3)", lambda: [tap_text("Répéter", contains=True) for _ in range(3)], wait=2)
 step("Bouton J'aime", lambda: tap_text("J'aime"), wait=2)
 
 # --- Arrière-plan, veille ---
@@ -258,12 +266,19 @@ step("Rotation paysage / portrait x3", lambda: [
     (sh("settings put system accelerometer_rotation 0"), sh("settings put system user_rotation 1"), time.sleep(2),
      sh("settings put system user_rotation 0"), time.sleep(2)) for _ in range(3)], wait=2)
 step("Changement d'onglet rapide x15", lambda: [tap_text(t) for t in ["Accueil", "Recherche", "Bibliothèque"] * 5], wait=2)
-step("Bibliothèque → Rapport de diagnostic", lambda: (tap_text("Bibliothèque"), time.sleep(2), tap_text("Rapport")),
+step("Bibliothèque → Rapport de diagnostic", lambda: (tap_text("Bibliothèque"), time.sleep(2),
+     [sh("input swipe 500 1500 500 500 300") for _ in range(3)], time.sleep(1), tap_text("Rapport")),
      expect_visible("Rapport de diagnostic"), wait=3)
 screenshot("rapport")
 sh("input keyevent 4")
 step("Accueil → Découverte", lambda: (tap_text("Accueil"), time.sleep(2), tap_text("Découverte")), wait=25)
 screenshot("decouverte")
+
+# --- Titre illisible : l'app doit enchaîner, pas se couper ---
+step("Lien vers une vidéo inexistante → enchaîne", lambda: sh(
+    f"am start -a android.intent.action.SEND -t text/plain "
+    f"--es android.intent.extra.TEXT 'https://www.youtube.com/watch?v=aaaaaaaaaaa' -n {ACT}"),
+    lambda: (wait_state({"lecture"}, 90), f"lecteur : {player_state()[0]}"), wait=1)
 
 # --- Mémoire ---
 step("Pression mémoire (trim)", lambda: (sh(f"am send-trim-memory {PKG} RUNNING_CRITICAL"),), expect_state("lecture", "chargement", "pause"), wait=5)
