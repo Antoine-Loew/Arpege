@@ -240,7 +240,10 @@ class PlaybackService : MediaSessionService() {
             val chain = generateSequence<Throwable>(e) { it.cause }.toList()
             val msg = e.message ?: e.javaClass.simpleName
             throw when {
-                chain.any { it.javaClass.simpleName in BLOCK_ERRORS } -> YouTubeBlockedException(msg, e)
+                chain.any { c ->
+                    c.javaClass.simpleName in BLOCK_ERRORS ||
+                        BLOCK_MESSAGES.any { m -> c.message?.contains(m, ignoreCase = true) == true }
+                } -> YouTubeBlockedException(msg, e)
                 chain.any { it is IOException } -> IOException(msg, e)
                 else -> FatalPlaybackIOException(msg, e)
             }
@@ -251,6 +254,8 @@ class PlaybackService : MediaSessionService() {
     private companion object {
         // Noms (et pas classes) pour rester compatible avec toutes les versions de NewPipeExtractor
         val BLOCK_ERRORS = setOf("SignInConfirmNotBotException", "ReCaptchaException")
+        // YouTube renvoie une page web (« trafic inhabituel ») au lieu des données : blocage temporaire
+        val BLOCK_MESSAGES = listOf("Got HTML document", "unusual traffic", "429")
     }
 
     /** Lecture auto : quand on arrive au dernier titre de la file, on ajoute un son similaire. */

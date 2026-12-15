@@ -71,7 +71,7 @@ def nerves(label):
     chunk = adb("logcat", "-d", "-v", "time", timeout=120)
     adb("logcat", "-c")
     logs.append(f"\n===== après : {label} =====\n" + chunk)
-    nerves.blocked = ("SignInConfirmNotBot" in chunk) or ("LOGIN_REQUIRED" in chunk)
+    nerves.blocked = any(k in chunk for k in ("SignInConfirmNotBot", "LOGIN_REQUIRED", "Got HTML document", "unusual traffic"))
     if f"ANR in {PKG}" in chunk:
         problems.append("GEL (ANR) détecté")
     return problems
