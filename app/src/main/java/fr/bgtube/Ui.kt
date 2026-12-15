@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1299,8 +1300,8 @@ fun MiniPlayer(ui: UiState, a: Actions) {
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = a.previous, modifier = Modifier.semantics { contentDescription = "Précédent" }) {
-                        Text("⏮", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = a.previous) {
+                        Icon(painterResource(R.drawable.ic_previous), "Précédent", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(
                         onClick = {
@@ -1313,13 +1314,18 @@ fun MiniPlayer(ui: UiState, a: Actions) {
                         modifier = Modifier.semantics { contentDescription = if (ui.playing) "Pause" else "Lecture" },
                     ) {
                         if (ui.buffering) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)
                         } else {
-                            Text(if (ui.playing) "⏸" else "▶", fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
+                            Icon(
+                                painterResource(if (ui.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                                null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(34.dp),
+                            )
                         }
                     }
-                    IconButton(onClick = a.next, modifier = Modifier.semantics { contentDescription = "Suivant" }) {
-                        Text("⏭", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = a.next) {
+                        Icon(painterResource(R.drawable.ic_next), "Suivant", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(
                         onClick = {
@@ -1338,10 +1344,11 @@ fun MiniPlayer(ui: UiState, a: Actions) {
                             }
                         },
                     ) {
-                        Text(
-                            if (ui.repeat == Player.REPEAT_MODE_ONE) "🔂" else "🔁",
-                            fontSize = 18.sp,
-                            modifier = Modifier.alpha(if (ui.repeat == Player.REPEAT_MODE_OFF) 0.35f else 1f),
+                        Icon(
+                            painterResource(if (ui.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat),
+                            null,
+                            tint = if (ui.repeat == Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            else MaterialTheme.colorScheme.primary,
                         )
                     }
                 }

@@ -21,6 +21,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -79,6 +80,7 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val retried = HashSet<String>()
     private var consecutiveFailures = 0
+    private val decoderRetries = HashMap<String, Int>()
     private var recordedId: String? = null
     private var autoplayJob: Job? = null
     private val main = Handler(Looper.getMainLooper())
@@ -118,7 +120,13 @@ class PlaybackService : MediaSessionService() {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        // Décodeur audio : mode synchrone (le mode asynchrone provoque des « releaseOutputBuffer… Released state »
+        // sur certains téléphones récents) + repli automatique sur un autre décodeur s'il échoue.
+        val renderers = DefaultRenderersFactory(this)
+            .forceDisableMediaCodecAsynchronousQueueing()
+            .setEnableDecoderFallback(true)
+
+        val player = ExoPlayer.Builder(this, renderers)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(this)
@@ -165,6 +173,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                decoderRetries.clear()
                 Diag.log("player", "titre suivant : ${mediaItem?.mediaId?.substringAfter("v=") ?: "aucun"} (raison $reason)")
                 recordedId = null
                 if (player.isPlaying && mediaItem != null) {
@@ -289,6 +298,28 @@ class PlaybackService : MediaSessionService() {
         }
 
         Diag.log("erreur", ErrorLog.last ?: error.errorCodeName)
+
+        // Erreur du décodeur / de la sortie audio du téléphone (pas du réseau ni de YouTube) :
+        // on reprend là où on en était, jusqu'à 3 fois pour ce titre, avant de passer au suivant.
+        val audioPipelineError = error.errorCode in 4000..4999 || error.errorCode in 5000..5999
+        val failingId = item?.mediaId
+        if (audioPipelineError && failingId != null) {
+            val attempt = (decoderRetries[failingId] ?: 0) + 1
+            decoderRetries[failingId] = attempt
+            if (attempt <= 3) {
+                val index = player.currentMediaItemIndex
+                val position = player.currentPosition
+                Diag.log("player", "décodeur audio en erreur : reprise à ${position / 1000} s (essai $attempt/3)")
+                main.postDelayed({
+                    if (player.playerError != null) {
+                        player.seekTo(index, position)
+                        player.prepare()
+                        player.play()
+                    }
+                }, 500)
+                return
+            }
+        }
 
         // Problème de réseau : pas la peine de griller la nouvelle tentative, on attend le retour du réseau
         val networkError = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
