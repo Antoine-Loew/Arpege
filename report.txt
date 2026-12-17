@@ -1,0 +1,140 @@
+run 31 — success
+===== signature =====
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: CN=Arpege
+V3.0 Signer: certificate SHA-256 digest: 0acc2f9ed717532453a21dc60a178cd506324698aed73e00f13ca4ccb6a771e0
+V3.0 Signer: certificate SHA-1 digest: b8815ffde9836480e047bd9bd977b6d57eecc866
+V3.0 Signer: certificate MD5 digest: 14ce9c39f779b344e0d76cfa2f9aef9d
+V3.0 Signer: key algorithm: EC
+V3.0 Signer: key size (bits): 256
+V3.0 Signer: public key SHA-256 digest: 4f3ec1cb91a258ad4ad295359b4a98a6d879dc8a4045143ff7e91fa7a2731bb8
+V3.0 Signer: public key SHA-1 digest: 06557c375dad317ecad4a075d59c70bde5415798
+V3.0 Signer: public key MD5 digest: aacb49b1c662425edefb536a29711dbf
+Signer #1 in lineage certificate DN: CN=Android Debug, O=Android, C=US
+Signer #1 in lineage certificate SHA-256 digest: a9ad8b1d8368f27487bdd35baf624131b1a007130b8f0536c545b81dcca746da
+Signer #1 in lineage certificate SHA-1 digest: 193dd89b36f403d53faa08f9d7acb6f73cec71ec
+Signer #1 in lineage certificate MD5 digest: 193044b5d05c263ec87dff1b8695aa19
+Signer #1 in lineage key algorithm: RSA
+Signer #1 in lineage key size (bits): 2048
+Signer #1 in lineage public key SHA-256 digest: 78c74b7d441f9bdea76f7b54d10e7028ad2df8bcf7107735835600ee2e81e43f
+Signer #1 in lineage public key SHA-1 digest: 0702502995c858a75a02b71fcfe54597afa638c5
+Signer #1 in lineage public key MD5 digest: 212850f6ec15839fdd79baae6e848b34
+Has installed data capability: true
+Has shared UID capability    : true
+Has permission capability    : true
+Has rollback capability      : false
+Has auth capability          : true
+Signer #2 in lineage certificate DN: CN=Arpege
+Signer #2 in lineage certificate SHA-256 digest: 0acc2f9ed717532453a21dc60a178cd506324698aed73e00f13ca4ccb6a771e0
+Signer #2 in lineage certificate SHA-1 digest: b8815ffde9836480e047bd9bd977b6d57eecc866
+Signer #2 in lineage certificate MD5 digest: 14ce9c39f779b344e0d76cfa2f9aef9d
+Signer #2 in lineage key algorithm: EC
+Signer #2 in lineage key size (bits): 256
+Signer #2 in lineage public key SHA-256 digest: 4f3ec1cb91a258ad4ad295359b4a98a6d879dc8a4045143ff7e91fa7a2731bb8
+Signer #2 in lineage public key SHA-1 digest: 06557c375dad317ecad4a075d59c70bde5415798
+Signer #2 in lineage public key MD5 digest: aacb49b1c662425edefb536a29711dbf
+Has installed data capability: true
+Has shared UID capability    : true
+Has permission capability    : true
+Has rollback capability      : false
+Has auth capability          : true
+===== étape de signature =====
+build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: CN=Arpege
+V3.0 Signer: certificate SHA-256 digest: 0acc2f9ed717532453a21dc60a178cd506324698aed73e00f13ca4ccb6a771e0
+V3.0 Signer: certificate SHA-1 digest: b8815ffde9836480e047bd9bd977b6d57eecc866
+V3.0 Signer: certificate MD5 digest: 14ce9c39f779b344e0d76cfa2f9aef9d
+V3.0 Signer: key algorithm: EC
+V3.0 Signer: key size (bits): 256
+V3.0 Signer: public key SHA-256 digest: 4f3ec1cb91a258ad4ad295359b4a98a6d879dc8a4045143ff7e91fa7a2731bb8
+V3.0 Signer: public key SHA-1 digest: 06557c375dad317ecad4a075d59c70bde5415798
+V3.0 Signer: public key MD5 digest: aacb49b1c662425edefb536a29711dbf
+===== erreurs =====
+===== fin du log =====
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs
+> Task :app:mergeReleaseArtProfile
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
+
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:buildKotlinToolingMetadata
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:expandReleaseL8ArtProfileWildcards
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateReleaseBuildConfig
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:checkReleaseAarMetadata
+> Task :app:processReleaseNavigationResources
+> Task :app:generateReleaseResValues
+> Task :app:compileReleaseNavigationResources
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :app:mergeReleaseResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :app:javaPreCompileRelease
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:processReleaseResources
+
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/Arpege/Arpege/app/src/main/java/fr/bgtube/PlaybackService.kt:433:50 'constructor(p0: MediaSession): MediaSession.ConnectionResult.AcceptedResultBuilder' is deprecated. Deprecated in Java.
+
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:processReleaseJavaRes
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:mergeReleaseJavaResource
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:l8DexDesugarLibRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1797524604359.json
+
+BUILD SUCCESSFUL in 2m 47s
+52 actionable tasks: 52 executed
