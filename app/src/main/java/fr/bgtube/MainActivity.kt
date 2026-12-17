@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
         ui.playing = p.isPlaying
         ui.buffering = p.playbackState == Player.STATE_BUFFERING
         ui.repeat = p.repeatMode
-        if (p.isPlaying) ui.error = null
+        if (p.isPlaying || (p.playbackState == Player.STATE_BUFFERING && p.playerError == null)) ui.error = null
     }
 
     private val pickImport = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
             },
             discover = ::discover,
             next = ::skipNext,
+            loadMore = ::loadMore,
             cacheSize = { AudioCache.sizeBytes(this) },
             setCacheMb = { mb ->
                 Library.updateCacheMb(mb)
@@ -259,6 +260,31 @@ class MainActivity : ComponentActivity() {
     // ---- Recherche ----
 
     private var suggestJob: Job? = null
+    private var searchSession: Yt.SearchSession? = null
+
+    /** Arrivé en bas des résultats : on charge la page suivante. */
+    private fun loadMore() {
+        val session = searchSession ?: return
+        if (ui.loadingMore || !session.hasMore) return
+        ui.loadingMore = true
+        lifecycleScope.launch {
+            try {
+                val more = Yt.searchMore(session)
+                if (searchSession === session) {
+                    val known = ui.results.map { it.url }.toHashSet()
+                    ui.results = ui.results + more.filter { known.add(it.url) }
+                    ui.hasMore = session.hasMore
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diag.log("erreur", "page suivante : ${e.javaClass.simpleName}: ${e.message}")
+                ui.hasMore = false
+            } finally {
+                ui.loadingMore = false
+            }
+        }
+    }
 
     private fun onQueryChange(q: String) {
         ui.query = q
@@ -290,7 +316,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             ui.loading = true
             try {
-                ui.results = Yt.search(q, ui.music)
+                val (tracks, session) = Yt.search(q, ui.music)
+                searchSession = session
+                ui.results = tracks
+                ui.hasMore = session.hasMore
                 if (ui.results.isEmpty()) toast("Aucun résultat")
             } catch (e: CancellationException) {
                 throw e

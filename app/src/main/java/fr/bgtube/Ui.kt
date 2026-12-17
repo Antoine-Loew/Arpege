@@ -96,6 +96,8 @@ class UiState {
     var query by mutableStateOf("")
     var music by mutableStateOf(true)
     var results by mutableStateOf<List<Track>>(emptyList())
+    var hasMore by mutableStateOf(false)
+    var loadingMore by mutableStateOf(false)
     var suggestions by mutableStateOf<List<String>>(emptyList())
     var loading by mutableStateOf(false)
 
@@ -144,6 +146,7 @@ class Actions(
     val shareReport: () -> Unit,
     val discover: () -> Unit,
     val next: () -> Unit,
+    val loadMore: () -> Unit,
     val cacheSize: () -> Long,
     val setCacheMb: (Int) -> Unit,
     val clearCache: () -> Unit,
@@ -557,10 +560,31 @@ fun SearchScreen(ui: UiState, a: Actions) {
         }
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Défilement infini : à 5 titres de la fin, on charge la page suivante
+    val nearEnd by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= listState.layoutInfo.totalItemsCount - 5
+        }
+    }
+    LaunchedEffect(nearEnd, ui.results.size, ui.hasMore) {
+        if (nearEnd && ui.hasMore) a.loadMore()
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = listState) {
         items(ui.results, key = { it.url }) { t ->
             // Un résultat se lance seul ; la lecture auto enchaîne ensuite sur des sons similaires
             TrackRow(t, ui, a, onClick = { a.play(listOf(t), 0) })
+        }
+        if (ui.hasMore || ui.loadingMore) {
+            item(key = "chargement") {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp) }
+            }
         }
     }
 }

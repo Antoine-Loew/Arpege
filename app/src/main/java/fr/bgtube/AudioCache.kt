@@ -45,6 +45,11 @@ object AudioCache {
         synchronized(c) { evictor.evict(c, 0) }
     }
 
+    /** Supprime tout ce qui est en cache pour un titre (clé = lien du titre). */
+    fun removeTrack(key: String) {
+        runCatching { get(App.ctx).removeResource(key) }
+    }
+
     fun sizeBytes(ctx: Context): Long = runCatching { get(ctx).cacheSpace }.getOrDefault(0L)
 
     fun clear(ctx: Context) {

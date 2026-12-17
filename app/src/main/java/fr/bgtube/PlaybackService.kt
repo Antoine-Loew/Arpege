@@ -363,7 +363,23 @@ class PlaybackService : MediaSessionService() {
             return
         }
 
-        // 2e fois : le titre est vraiment illisible (bloqué, supprimé…) → on le retire et on enchaîne,
+        // 2e fois : YouTube refuse ce format précis (403) ? On essaie un autre format du même titre.
+        val refusedItag = generateSequence<Throwable>(error) { it.cause }
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull { it.responseCode == 403 }
+            ?.dataSpec?.uri?.getQueryParameter("itag")?.toIntOrNull()
+        if (refusedItag != null && Yt.refuseFormat(id, refusedItag)) {
+            Diag.log("player", "format $refusedItag refusé par YouTube (403) : essai d'un autre format")
+            main.postDelayed({
+                if (player.playerError != null && player.currentMediaItem?.mediaId == id) {
+                    player.prepare()
+                    player.play()
+                }
+            }, 1_000)
+            return
+        }
+
+        // Sinon : le titre est vraiment illisible (bloqué, supprimé…) → on le retire et on enchaîne,
         // au lieu de laisser la musique coupée.
         skipBroken(player, id)
     }

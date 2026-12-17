@@ -6,7 +6,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.search.SearchQueryHandler
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.AudioStream
@@ -56,14 +58,50 @@ object Yt {
 
     fun fromItem(item: StreamInfoItem): Track = item.toTrack()
 
-    suspend fun search(query: String, music: Boolean): List<Track> = withContext(Dispatchers.IO) {
+    /** Une recherche en cours : permet de charger la page suivante quand on arrive en bas. */
+    class SearchSession(val handler: SearchQueryHandler, @Volatile var nextPage: Page?) {
+        val hasMore get() = Page.isValid(nextPage)
+    }
+
+    suspend fun search(query: String, music: Boolean): Pair<List<Track>, SearchSession> = withContext(Dispatchers.IO) {
         val service = ServiceList.YouTube
         val filter = if (music) "music_songs" else "videos"
         val handler = service.searchQHFactory.fromQuery(query, listOf(filter), "")
-        SearchInfo.getInfo(service, handler).relatedItems
+        val info = SearchInfo.getInfo(service, handler)
+        val tracks = info.relatedItems
             .filterIsInstance<StreamInfoItem>()
             .map { it.toTrack() }
             .distinctBy { it.url }
+        tracks to SearchSession(handler, info.nextPage)
+    }
+
+    suspend fun searchMore(session: SearchSession): List<Track> = withContext(Dispatchers.IO) {
+        val page = session.nextPage
+        if (!Page.isValid(page)) return@withContext emptyList()
+        val more = SearchInfo.getMoreItems(ServiceList.YouTube, session.handler, page)
+        session.nextPage = more.nextPage
+        more.items.filterIsInstance<StreamInfoItem>().map { it.toTrack() }
+    }
+
+    // ---- Format audio retenu pour chaque titre ----
+    // Le cache audio range un titre sous son nom : il ne faut JAMAIS mélanger deux formats (Opus en Wi-Fi,
+    // AAC en 4G…) dans le même fichier, sinon le son est corrompu (erreurs de décodage / de lecture).
+    // On mémorise donc le format choisi la 1re fois et on le garde, quel que soit le réseau ensuite.
+    private val formats by lazy { App.ctx.getSharedPreferences("formats", android.content.Context.MODE_PRIVATE) }
+    private val refused = ConcurrentHashMap<String, MutableSet<Int>>()
+
+    private fun idOf(k: String) = idRegex.find(k)?.groupValues?.get(1) ?: k
+
+    /** YouTube a refusé ce format (403) : on en essaiera un autre. Renvoie false si déjà noté. */
+    fun refuseFormat(url: String, itag: Int): Boolean {
+        val k = key(url)
+        val added = refused.getOrPut(k) { java.util.Collections.synchronizedSet(HashSet()) }.add(itag)
+        if (added) {
+            formats.edit().remove(idOf(k)).apply()
+            AudioCache.removeTrack(k) // le début déjà en cache est dans l'ancien format
+            invalidate(url)
+        }
+        return added
     }
 
     suspend fun suggest(query: String): List<String> = withContext(Dispatchers.IO) {
@@ -78,17 +116,30 @@ object Yt {
         val info = StreamInfo.getInfo(ServiceList.YouTube, k)
         val streams = info.audioStreams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+        val refusedHere = refused[k].orEmpty()
         val original = streams.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
             .ifEmpty { streams }
-        // En Wi-Fi : meilleure qualité. En 4G/5G : selon le réglage (éco ~70, normale ~128, max ~160 kb/s).
+            .filter { it.itag !in refusedHere }
+        if (original.isEmpty()) {
+            throw FatalPlaybackIOException(
+                if (refusedHere.isEmpty()) "Aucun flux audio pour cette vidéo" else "YouTube refuse tous les formats de ce titre"
+            )
+        }
+        // Déjà commencé / en cache dans un format ? On garde celui-là (sinon cache corrompu).
+        val remembered = formats.getInt(idOf(k), -1)
+        // Sinon : en Wi-Fi la meilleure qualité, en 4G/5G selon le réglage (éco ~70, normale ~128, max ~160 kb/s).
         val best = original.maxByOrNull { it.averageBitrate }
-        val audio = (if (Net.isMetered()) {
+        val audio = original.firstOrNull { it.itag == remembered } ?: (if (Net.isMetered()) {
             when (Library.mobileQuality) {
                 0 -> original.minByOrNull { kotlin.math.abs(it.averageBitrate - 70) }
                 1 -> original.filter { it.averageBitrate in 1..135 }.maxByOrNull { it.averageBitrate } ?: best
                 else -> best
             }
         } else best) ?: throw FatalPlaybackIOException("Aucun flux audio pour cette vidéo")
+        if (audio.itag != remembered) {
+            if (remembered != -1) AudioCache.removeTrack(k) // ancien format plus proposé : on repart de zéro
+            formats.edit().putInt(idOf(k), audio.itag).apply()
+        }
 
         val entry = Entry(
             time = System.currentTimeMillis(),
